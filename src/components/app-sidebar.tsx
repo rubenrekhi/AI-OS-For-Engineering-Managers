@@ -61,14 +61,14 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" tooltip={i.brand.name}>
               <Image
-                src="/logo-black.svg"
+                src="/logo-white.svg"
                 alt={i.brand.name}
                 width={40}
                 height={40}
                 className="hidden size-10 dark:block"
               />
               <Image
-                src="/logo-white.svg"
+                src="/logo-black.svg"
                 alt={i.brand.name}
                 width={40}
                 height={40}
