@@ -80,12 +80,13 @@ function filterMembers(filter: string) {
 }
 
 export function TeamActivity() {
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(["all"]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(5);
 
-  const filtered = filterMembers(filter).filter((m) =>
+  const activeFilter = filter[0] ?? "all";
+  const filtered = filterMembers(activeFilter).filter((m) =>
     m.name.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -106,9 +107,8 @@ export function TeamActivity() {
       <CardContent className="px-0 pb-0">
         <div className="flex items-center justify-between border-b px-5 pt-1 pb-4">
           <ToggleGroup
-            type="single"
             value={filter}
-            onValueChange={(v) => v && setFilter(v)}
+            onValueChange={(v) => v.length > 0 && setFilter(v.slice(-1))}
             className="gap-0 rounded-lg border p-0.5"
           >
             {filters.map((f) => (
@@ -208,7 +208,7 @@ export function TeamActivity() {
                   setPage(1);
                 }}
               >
-                <SelectTrigger className="h-7 w-16 border-primary/30 text-xs text-primary">
+                <SelectTrigger className="h-7 w-16 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -222,16 +222,16 @@ export function TeamActivity() {
               {i.dashboard.page} {page} {i.dashboard.of} {totalPages}
             </span>
             <div className="flex gap-1">
-              <Button variant="outline" size="icon-xs" className="border-primary/30 text-primary" disabled={page <= 1} onClick={() => setPage(1)}>
+              <Button variant="outline" size="icon-xs" className="" disabled={page <= 1} onClick={() => setPage(1)}>
                 <ChevronsLeft className="size-3" />
               </Button>
-              <Button variant="outline" size="icon-xs" className="border-primary/30 text-primary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <Button variant="outline" size="icon-xs" className="" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                 <ChevronLeft className="size-3" />
               </Button>
-              <Button variant="outline" size="icon-xs" className="border-primary/30 text-primary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+              <Button variant="outline" size="icon-xs" className="" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
                 <ChevronRight className="size-3" />
               </Button>
-              <Button variant="outline" size="icon-xs" className="border-primary/30 text-primary" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
+              <Button variant="outline" size="icon-xs" className="" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
                 <ChevronsRight className="size-3" />
               </Button>
             </div>
