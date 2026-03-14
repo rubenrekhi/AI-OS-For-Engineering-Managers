@@ -1,11 +1,9 @@
 const eng = {
-  // Brand
   brand: {
     name: "SEVINO",
     agentName: "Sevvy",
   },
 
-  // Navigation
   nav: {
     home: "Home",
     dashboard: "Dashboard",
@@ -13,22 +11,27 @@ const eng = {
     settings: "Settings",
     getHelp: "Get Help",
     search: "Search",
+    agentsAndWorkflows: "Agents & Workflows",
+    sevvy: "Sevvy",
+    preferences: "Preferences",
+    profile: "Profile",
+    connectedAccounts: "Connected Accounts",
+    dataScope: "Data Scope",
     logOut: "Log out",
   },
 
-  // User (mock)
   user: {
     name: "Sarah Chen",
     email: "sarah@acmecorp.io",
+    username: "sarah.chen",
   },
 
-  // Chat
   chat: {
-    emptyState: "Ask anything about your team's work, blockers, or priorities...",
-    inputPlaceholder: "Ask, search, or make anything...",
+    emptyState:
+      "Ask anything about your team's work, blockers, or priorities...",
+    inputPlaceholder: "Ask, search, or get context on anything...",
   },
 
-  // Settings
   settings: {
     title: "Settings",
     preferences: "Preferences",
@@ -43,9 +46,35 @@ const eng = {
     customColor: "Custom color",
     hexPlaceholder: "#hex",
     apply: "Apply",
+    platformBehavior: "Platform behavior and data sync configuration",
+    autoRefresh: "Auto Refresh Dashboard",
+    autoRefreshDescription:
+      "Automatically refresh dashboard data without manual reload",
+    syncInterval: "Sync Interval",
+    syncIntervalDescription:
+      "How often to poll GitHub, Linear, and Slack for new data",
+    dateFormat: "Date Format",
+    dateFormatDescription: "How dates are displayed throughout the dashboard",
+    timezone: "Timezone",
+    timezoneDescription: "Used for scheduled reports and activity timestamps",
+    every5Min: "Every 5 minutes",
+    every15Min: "Every 15 minutes",
+    every30Min: "Every 30 minutes",
+    every1Hour: "Every 1 hour",
+    dateMmm: "Mar 14, 2026",
+    dateDmm: "14 Mar 2026",
+    dateIso: "2026-03-14",
+    dateSlash: "03/14/2026",
+    tzNewYork: "America/New York (ET)",
+    tzChicago: "America/Chicago (CT)",
+    tzDenver: "America/Denver (MT)",
+    tzLosAngeles: "America/Los Angeles (PT)",
+    tzUtc: "UTC",
+    tzLondon: "Europe/London (GMT)",
+    tzBerlin: "Europe/Berlin (CET)",
+    tzTokyo: "Asia/Tokyo (JST)",
   },
 
-  // Color presets
   colors: {
     grey: "Grey",
     blue: "Blue",
@@ -56,7 +85,6 @@ const eng = {
     pink: "Pink",
   },
 
-  // Dashboard
   dashboard: {
     subtitle: "Platform Team · Week of Mar 10–14, 2026",
     syncNow: "Sync now",
@@ -94,9 +122,60 @@ const eng = {
     engineers: "engineers",
   },
 
-  // Summary
+  profile: {
+    title: "Profile",
+    subtitle: "Personal information and identity",
+    profilePicture: "Profile picture",
+    email: "Email",
+    fullName: "Full name",
+    username: "Username",
+    usernameDescription: "One word, like a nickname or first name",
+    dangerZone: "Danger Zone",
+    deleteAccount: "Delete account",
+    deleteAccountDescription: "Permanently delete your account and all data",
+    deleteAccountButton: "Delete Account",
+  },
+
+  connectedAccounts: {
+    title: "Connected accounts",
+    subtitle: "Account integrations and sync connections",
+    connected: "Connected",
+    connect: "Connect",
+    slackName: "Slack",
+    slackDescription:
+      "Sync attribution of your messages, and optionally receive notifications in Slack",
+    githubName: "GitHub",
+    githubDescription:
+      "Sync attribution of your commits, pull requests, and comments",
+    linearName: "Linear",
+    linearDescription:
+      "Sync attribution of your issues, projects, and comments in Linear",
+    disconnect: "Disconnect",
+    dangerZone: "Danger Zone",
+    resetAll: "Reset all integrations",
+    resetAllDescription: "Disconnect all tools and clear ingested data",
+    resetButton: "Reset",
+  },
+
+  dataScope: {
+    title: "Data Scope",
+    subtitle: "Sources and channels Sevino monitors for your team",
+    addRepos: "+ Add repos",
+    addTeams: "+ Add teams",
+    addChannels: "+ Add channels",
+    githubRepos: "GitHub Repositories",
+    linearTeams: "Linear Teams",
+    slackChannels: "Slack Channels",
+    ofSelected: "of {total} selected",
+    channelCount: "{count} channels",
+    teamCount: "{count} teams",
+    privacyNote: "Privacy note:",
+    privacyMessage:
+      "Only public channels and shared workspace channels are accessible. Direct messages are never ingested.",
+  },
+
   summary: {
-    title: "Weekly Summary",
+    title: "Weekly Reports",
     generate: "Generate Summary",
   },
 } as const;

@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 
 const i = t();
 
@@ -102,8 +103,21 @@ function CustomColorPicker() {
   );
 }
 
+const modeToLabel: Record<string, string> = {
+  light: i.settings.light,
+  dark: i.settings.dark,
+  system: i.settings.systemPreference,
+};
+
+const labelToMode: Record<string, "light" | "dark" | "system"> = {
+  [i.settings.light]: "light",
+  [i.settings.dark]: "dark",
+  [i.settings.systemPreference]: "system",
+};
+
 export default function SettingsPage() {
   const { mode, setMode, accentLabel, setAccent, accentPresets } = useTheme();
+  const [autoRefresh, setAutoRefresh] = useState(true);
 
   return (
     <>
@@ -120,14 +134,14 @@ export default function SettingsPage() {
               label={i.settings.interfaceTheme}
               description={i.settings.interfaceThemeDescription}
             >
-              <Select value={mode} onValueChange={(v) => setMode(v as "light" | "dark" | "system")}>
+              <Select value={modeToLabel[mode]} onValueChange={(v) => v && setMode(labelToMode[v])}>
                 <SelectTrigger className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="light">{i.settings.light}</SelectItem>
-                  <SelectItem value="dark">{i.settings.dark}</SelectItem>
-                  <SelectItem value="system">{i.settings.systemPreference}</SelectItem>
+                  <SelectItem value={i.settings.light}>{i.settings.light}</SelectItem>
+                  <SelectItem value={i.settings.dark}>{i.settings.dark}</SelectItem>
+                  <SelectItem value={i.settings.systemPreference}>{i.settings.systemPreference}</SelectItem>
                 </SelectContent>
               </Select>
             </SettingsRow>
@@ -163,6 +177,70 @@ export default function SettingsPage() {
                 ))}
                 <CustomColorPicker />
               </div>
+            </SettingsRow>
+          </div>
+
+          <h3 className="mt-8 mb-1 text-sm font-medium text-muted-foreground">
+            {i.settings.platformBehavior}
+          </h3>
+          <div className="mt-3 divide-y rounded-lg border bg-card">
+            <SettingsRow
+              label={i.settings.autoRefresh}
+              description={i.settings.autoRefreshDescription}
+            >
+              <Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} />
+            </SettingsRow>
+            <SettingsRow
+              label={i.settings.syncInterval}
+              description={i.settings.syncIntervalDescription}
+            >
+              <Select defaultValue={i.settings.every15Min}>
+                <SelectTrigger className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={i.settings.every5Min}>{i.settings.every5Min}</SelectItem>
+                  <SelectItem value={i.settings.every15Min}>{i.settings.every15Min}</SelectItem>
+                  <SelectItem value={i.settings.every30Min}>{i.settings.every30Min}</SelectItem>
+                  <SelectItem value={i.settings.every1Hour}>{i.settings.every1Hour}</SelectItem>
+                </SelectContent>
+              </Select>
+            </SettingsRow>
+            <SettingsRow
+              label={i.settings.dateFormat}
+              description={i.settings.dateFormatDescription}
+            >
+              <Select defaultValue={i.settings.dateMmm}>
+                <SelectTrigger className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={i.settings.dateMmm}>{i.settings.dateMmm}</SelectItem>
+                  <SelectItem value={i.settings.dateDmm}>{i.settings.dateDmm}</SelectItem>
+                  <SelectItem value={i.settings.dateIso}>{i.settings.dateIso}</SelectItem>
+                  <SelectItem value={i.settings.dateSlash}>{i.settings.dateSlash}</SelectItem>
+                </SelectContent>
+              </Select>
+            </SettingsRow>
+            <SettingsRow
+              label={i.settings.timezone}
+              description={i.settings.timezoneDescription}
+            >
+              <Select defaultValue={i.settings.tzNewYork}>
+                <SelectTrigger className="w-52">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={i.settings.tzNewYork}>{i.settings.tzNewYork}</SelectItem>
+                  <SelectItem value={i.settings.tzChicago}>{i.settings.tzChicago}</SelectItem>
+                  <SelectItem value={i.settings.tzDenver}>{i.settings.tzDenver}</SelectItem>
+                  <SelectItem value={i.settings.tzLosAngeles}>{i.settings.tzLosAngeles}</SelectItem>
+                  <SelectItem value={i.settings.tzUtc}>{i.settings.tzUtc}</SelectItem>
+                  <SelectItem value={i.settings.tzLondon}>{i.settings.tzLondon}</SelectItem>
+                  <SelectItem value={i.settings.tzBerlin}>{i.settings.tzBerlin}</SelectItem>
+                  <SelectItem value={i.settings.tzTokyo}>{i.settings.tzTokyo}</SelectItem>
+                </SelectContent>
+              </Select>
             </SettingsRow>
           </div>
         </div>

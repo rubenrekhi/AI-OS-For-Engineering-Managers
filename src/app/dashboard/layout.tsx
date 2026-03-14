@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
-import { ChatBubble } from "@/components/chat/chat-bubble";
 
 const AppSidebar = dynamic(
   () => import("@/components/app-sidebar").then((m) => m.AppSidebar),
@@ -24,7 +23,6 @@ export default function DashboardLayout({
           <SidebarInset className="overflow-hidden border shadow-md">{children}</SidebarInset>
         </SidebarProvider>
       </TooltipProvider>
-      <ChatBubble />
     </ThemeProvider>
   );
 }
