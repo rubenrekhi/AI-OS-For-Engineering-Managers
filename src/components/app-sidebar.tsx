@@ -3,9 +3,13 @@
 import {
   LayoutDashboard,
   FileText,
-  Settings,
+  SlidersHorizontal,
   HelpCircle,
   Search,
+  MessageSquare,
+  UserCircle,
+  Cable,
+  Database,
   ChevronsUpDown,
   LogOut,
 } from "lucide-react";
@@ -40,11 +44,9 @@ const i = t();
 
 const mainNav = [
   { labelKey: "dashboard" as const, href: "/dashboard", icon: LayoutDashboard },
-  { labelKey: "weeklyReports" as const, href: "/dashboard/summary", icon: FileText },
 ];
 
 const bottomNav = [
-  { labelKey: "settings" as const, href: "/dashboard/settings", icon: Settings },
   { labelKey: "getHelp" as const, href: "/dashboard/help", icon: HelpCircle },
   { labelKey: "search" as const, href: "/dashboard/search", icon: Search },
 ];
@@ -104,6 +106,82 @@ export function AppSidebar() {
                   </SidebarMenuItem>
                 );
               })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>{i.nav.agentsAndWorkflows}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/dashboard/chat")}
+                  tooltip={i.nav.sevvy}
+                  render={<Link href="/dashboard/chat" />}
+                >
+                  <MessageSquare />
+                  <span>{i.nav.sevvy}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/dashboard/summary")}
+                  tooltip={i.nav.weeklyReports}
+                  render={<Link href="/dashboard/summary" />}
+                >
+                  <FileText />
+                  <span>{i.nav.weeklyReports}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>{i.settings.title}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/dashboard/settings")}
+                  tooltip={i.nav.preferences}
+                  render={<Link href="/dashboard/settings" />}
+                >
+                  <SlidersHorizontal />
+                  <span>{i.nav.preferences}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/dashboard/profile")}
+                  tooltip={i.nav.profile}
+                  render={<Link href="/dashboard/profile" />}
+                >
+                  <UserCircle />
+                  <span>{i.nav.profile}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/dashboard/connected-accounts")}
+                  tooltip={i.nav.connectedAccounts}
+                  render={<Link href="/dashboard/connected-accounts" />}
+                >
+                  <Cable />
+                  <span>{i.nav.connectedAccounts}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/dashboard/data-scope")}
+                  tooltip={i.nav.dataScope}
+                  render={<Link href="/dashboard/data-scope" />}
+                >
+                  <Database />
+                  <span>{i.nav.dataScope}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
