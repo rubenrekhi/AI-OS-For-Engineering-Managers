@@ -1,6 +1,17 @@
 import { supabase } from '@/lib/supabase';
 import type { TeamActivity } from '@/types/database';
 
+export async function upsertTeamActivity(
+  rows: Omit<TeamActivity, 'id' | 'synced_at'>[],
+): Promise<void> {
+  for (const row of rows) {
+    const { error } = await supabase
+      .from('team_activity')
+      .upsert({ ...row, synced_at: new Date().toISOString() }, { onConflict: 'engineer_id' });
+    if (error) throw new Error(`Failed to upsert team activity: ${error.message}`);
+  }
+}
+
 const SORTABLE_COLUMNS = ['display_name', 'open_tickets', 'open_prs', 'last_activity_at'] as const;
 type SortColumn = (typeof SORTABLE_COLUMNS)[number];
 
