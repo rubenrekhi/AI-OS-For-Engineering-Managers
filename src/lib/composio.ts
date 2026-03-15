@@ -64,7 +64,7 @@ type DirectToolParams = {
   LINEAR_GET_ALL_LINEAR_TEAMS: Record<string, never>;
   LINEAR_LIST_LINEAR_STATES: { team_id: string }; // snake_case — verified from Composio docs
   LINEAR_LIST_LINEAR_ISSUES: { team_id: string; filter?: Record<string, unknown> }; // snake_case
-  LINEAR_GET_CYCLES_BY_TEAM_ID: { team_id: string }; // snake_case — verified from Composio docs
+  LINEAR_RUN_QUERY_OR_MUTATION: { query: string }; // raw GraphQL — used when REST tools lack needed fields
   LINEAR_GET_LINEAR_ISSUE: { issue_id: string }; // used to fetch blocked issue comments
   // LINEAR_LIST_LINEAR_COMMENTS does not exist in Composio — use LINEAR_GET_LINEAR_ISSUE instead
   SLACK_LIST_ALL_CHANNELS: { limit?: number };

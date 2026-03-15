@@ -35,6 +35,8 @@ export interface DashboardMetrics {
   tickets_completed_last_week: number;
   ticket_trend: 'up' | 'down' | 'flat';
   blocked_count: number;
+  upcoming_tickets_count: number;
+  upcoming_story_points: number;
   synced_at: string;
 }
 
