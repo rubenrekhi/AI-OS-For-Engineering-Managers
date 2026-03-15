@@ -11,18 +11,27 @@ import type { ChatMessage } from "@/types/database";
 
 const RequestSchema = z.object({
   messages: z.array(ChatMessageSchema),
-  sessionId: z.string().uuid().nullable(),
-});
+  sessionId: z.string().uuid().nullable().optional(),
+}).passthrough();
 
 export async function POST(req: NextRequest) {
-  const { messages, sessionId } = RequestSchema.parse(await req.json());
+  const { messages: rawMessages, sessionId } = RequestSchema.parse(await req.json());
+
+  // Convert v6 parts format to ModelMessage content format
+  const messages = rawMessages.map((m) => ({
+    role: m.role,
+    content: m.parts
+      .filter((p): p is { type: "text"; text: string } => p.type === "text")
+      .map((p) => p.text)
+      .join(""),
+  }));
 
   // Load config first to get the entity ID, then tools
   const config = await getTeamConfig();
   const tools = await getChatTools(config.composio_connection_id!);
 
   // Create session row first so we have the ID to return in a header
-  const currentSessionId = sessionId ?? (await createChatSession());
+  const currentSessionId = sessionId || (await createChatSession());
 
   const result = streamText({
     model: claude,

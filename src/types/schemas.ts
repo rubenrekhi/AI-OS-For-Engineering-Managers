@@ -1,11 +1,14 @@
 import { z } from "zod";
 
-export const ChatMessageSchema = z.object({
-  role: z.enum(["user", "assistant"]),
-  content: z.string(),
+const TextPartSchema = z.object({
+  type: z.literal("text"),
+  text: z.string(),
 });
 
-// Named RequestMessage (not ChatMessage) to avoid collision with the ChatMessage
-// interface in src/types/database.ts, which has a wider shape (toolCalls, sources).
-// RequestMessage = what the client sends in. ChatMessage (database.ts) = what gets stored.
+export const ChatMessageSchema = z.object({
+  id: z.string().optional(),
+  role: z.enum(["user", "assistant"]),
+  parts: z.array(TextPartSchema.passthrough()),
+});
+
 export type RequestMessage = z.infer<typeof ChatMessageSchema>;
