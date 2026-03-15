@@ -37,7 +37,7 @@ export function DeliveryPulse({ metrics, blockers, activity }: DeliveryPulseProp
   const inProgressTickets = activity.reduce((sum, a) => sum + a.open_tickets, 0);
   const inProgressPrs = activity.reduce((sum, a) => sum + a.open_prs, 0);
 
-  const blockedTickets = blockers.filter((b) => b.source === "linear").length;
+  const blockedTickets = blockers.filter((b) => b.source === "linear" || b.source === "slack").length;
   const blockedPrs = blockers.filter((b) => b.source === "github").length;
 
   const pulseItems = [

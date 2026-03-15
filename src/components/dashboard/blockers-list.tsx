@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle, Clock, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,12 @@ const severityColor = {
   high: "bg-red-500",
   medium: "bg-orange-400",
   low: "bg-muted-foreground",
+};
+
+const sourceLabel: Record<string, string> = {
+  linear: "Linear",
+  github: "GitHub",
+  slack: "Slack",
 };
 
 function getSeverity(staleHours: number | null): "high" | "medium" | "low" {
@@ -60,14 +66,17 @@ export function BlockersList({ blockers }: BlockersListProps) {
             return (
               <div
                 key={b.id}
-                className={`flex items-center gap-3 px-5 py-3 ${idx < blockers.length - 1 ? "border-b" : ""}`}
+                className={`flex items-start gap-3 px-5 py-3 ${idx < blockers.length - 1 ? "border-b" : ""}`}
               >
-                <span className={`size-2 shrink-0 rounded-full ${severityColor[severity]}`} />
+                <span className={`mt-1.5 size-2 shrink-0 rounded-full ${severityColor[severity]}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{b.title}</p>
-                  <div className="mt-0.5 flex items-center gap-2">
+                  {b.description && (
+                    <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{b.description}</p>
+                  )}
+                  <div className="mt-1 flex items-center gap-2">
                     <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                      {b.source === "linear" ? "Linear" : "GitHub"}
+                      {sourceLabel[b.source] ?? b.source}
                     </Badge>
                     <span className="font-mono text-xs text-muted-foreground">
                       {b.identifier ?? b.source_id}
@@ -80,9 +89,21 @@ export function BlockersList({ blockers }: BlockersListProps) {
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                  <Clock className="size-3" />
-                  {formatAge(b.stale_hours)}
+                <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock className="size-3" />
+                    {formatAge(b.stale_hours)}
+                  </span>
+                  {b.source_url && (
+                    <a
+                      href={b.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground transition-colors hover:text-primary"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  )}
                 </div>
               </div>
             );
