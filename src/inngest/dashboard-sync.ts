@@ -13,7 +13,7 @@ const TERMINAL_STATE_NAMES = /^(done|completed?|cancelled?|duplicate)$/i;
 
 export const dashboardSync = inngest.createFunction(
   { id: "dashboard-sync" },
-  { cron: "*/15 * * * *" },
+  [{ cron: "*/15 * * * *" }, { event: "dashboard/sync" }],
   async ({ step }) => {
 
     // Step 1: Gather — all external API calls, parallel where possible
