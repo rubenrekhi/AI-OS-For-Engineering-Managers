@@ -45,7 +45,7 @@ export default function ProfilePage() {
           <div className="divide-y rounded-lg border bg-card">
             <ProfileRow label={i.profile.profilePicture}>
               <Avatar className="size-9 rounded-full">
-                <AvatarFallback className="rounded-full text-sm">SC</AvatarFallback>
+                <AvatarFallback className="rounded-full text-sm">{i.user.name.charAt(0)}{i.user.name.split(" ").pop()?.charAt(0)}</AvatarFallback>
               </Avatar>
             </ProfileRow>
 
