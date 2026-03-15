@@ -21,9 +21,9 @@ const eng = {
   },
 
   user: {
-    name: "Sarah Chen",
-    email: "sarah@acmecorp.io",
-    username: "sarah.chen",
+    name: "Sevino Admin",
+    email: "admin@sevino.ai",
+    username: "admin",
   },
 
   chat: {
@@ -86,18 +86,26 @@ const eng = {
   },
 
   dashboard: {
-    subtitle: "Platform Team · Week of Mar 10–14, 2026",
+    subtitle: (teamName: string, weekRange: string) =>
+      `${teamName} · ${weekRange}`,
     syncNow: "Sync now",
     ticketsCompleted: "Tickets Completed",
     prsMerged: "PRs Merged",
     activeBlockers: "Active Blockers",
-    stalePrs: "Stale PRs >48h",
+    stalePrs: (hours: number) => `Stale PRs >${hours}h`,
     vsLastWeek: "vs last week",
     noChange: "no change",
     blockersTitle: "Blockers & Attention Needed",
+    blockersEmptyTitle: "All clear, nothing blocking the team",
+    blockersEmptySubtitle:
+      "No stale PRs or blocked tickets right now — keep the momentum going!",
     viewAll: "View all",
     deliveryPulse: "Delivery Pulse",
-    deliveryPulseWeek: "Week of Mar 10–14, 2026",
+    lastSynced: (date: Date) =>
+      `Last synced ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+    noDataYet: "No data synced yet",
+    ticketsAndPrs: (tickets: number, prs: number) =>
+      `${tickets} ${tickets === 1 ? "ticket" : "tickets"} · ${prs} ${prs === 1 ? "PR" : "PRs"}`,
     shippedThisWeek: "Shipped this week",
     inProgress: "In progress",
     blockedAtRisk: "Blocked / at risk",

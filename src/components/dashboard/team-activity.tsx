@@ -37,25 +37,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { t } from "@/lib/i18n";
+import type { TeamActivity as TeamActivityData } from "@/types/database";
 
 const i = t();
 
-const teamMembers = [
-  { name: "Marcus Rivera", openTickets: 3, openPRs: 2, lastActivity: "12 min ago", status: "active" as const },
-  { name: "Priya Kapoor", openTickets: 5, openPRs: 1, lastActivity: "47 min ago", status: "active" as const },
-  { name: "Jake Thompson", openTickets: 2, openPRs: 0, lastActivity: "3h ago", status: "idle" as const },
-  { name: "Dana Lee", openTickets: 4, openPRs: 3, lastActivity: "28 min ago", status: "active" as const },
-  { name: "Chris Walsh", openTickets: 1, openPRs: 1, lastActivity: "1h ago", status: "active" as const },
-  { name: "Anita Patel", openTickets: 6, openPRs: 2, lastActivity: "15 min ago", status: "active" as const },
-  { name: "Tom Okafor", openTickets: 2, openPRs: 1, lastActivity: "5h ago", status: "idle" as const },
-];
+type EnrichedMember = TeamActivityData & { status: "active" | "idle" };
 
-const filters = [
-  { value: "all", label: i.dashboard.allMembers },
-  { value: "high-load", label: i.dashboard.highLoad, count: 2 },
-  { value: "blocked", label: i.dashboard.blocked, count: 2 },
-  { value: "recent", label: i.dashboard.recentlyActive },
-];
+interface TeamActivityProps {
+  members: EnrichedMember[];
+  blockedEngineerIds: string[];
+}
 
 function getInitials(name: string) {
   return name
@@ -66,28 +57,51 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-function filterMembers(filter: string) {
+function formatRelativeTime(iso: string | null): string {
+  if (!iso) return "—";
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+function filterMembers(members: EnrichedMember[], filter: string, blockedIds: Set<string>) {
   switch (filter) {
     case "high-load":
-      return teamMembers.filter((m) => m.openTickets >= 5 || m.openPRs >= 3);
+      return members.filter((m) => m.open_tickets >= 5 || m.open_prs >= 3);
     case "blocked":
-      return teamMembers.filter((m) => m.status === "idle");
+      return members.filter((m) => blockedIds.has(m.engineer_id));
     case "recent":
-      return teamMembers.filter((m) => m.status === "active");
+      return members.filter((m) => m.status === "active");
     default:
-      return teamMembers;
+      return members;
   }
 }
 
-export function TeamActivity() {
+export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps) {
   const [filter, setFilter] = useState(["all"]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(5);
 
+  const blockedIds = new Set(blockedEngineerIds);
+  const highLoadCount = members.filter((m) => m.open_tickets >= 5 || m.open_prs >= 3).length;
+  const blockedCount = members.filter((m) => blockedIds.has(m.engineer_id)).length;
+
+  const filters = [
+    { value: "all", label: i.dashboard.allMembers },
+    { value: "high-load", label: i.dashboard.highLoad, count: highLoadCount || undefined },
+    { value: "blocked", label: i.dashboard.blocked, count: blockedCount || undefined },
+    { value: "recent", label: i.dashboard.recentlyActive },
+  ];
+
   const activeFilter = filter[0] ?? "all";
-  const filtered = filterMembers(activeFilter).filter((m) =>
-    m.name.toLowerCase().includes(search.toLowerCase())
+  const filtered = filterMembers(members, activeFilter, blockedIds).filter((m) =>
+    m.display_name.toLowerCase().includes(search.toLowerCase())
   );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
@@ -100,7 +114,7 @@ export function TeamActivity() {
           <Users className="size-4 text-primary" />
           <CardTitle className="text-sm">{i.dashboard.teamActivity}</CardTitle>
           <Badge variant="outline" className="h-5 rounded-full px-1.5 font-mono text-[10px] tabular-nums">
-            {teamMembers.length}
+            {members.length}
           </Badge>
         </div>
       </CardHeader>
@@ -108,7 +122,7 @@ export function TeamActivity() {
         <div className="flex items-center justify-between border-b px-5 pt-1 pb-4">
           <ToggleGroup
             value={filter}
-            onValueChange={(v) => v.length > 0 && setFilter(v.slice(-1))}
+            onValueChange={(v) => { if (v.length > 0) { setFilter(v.slice(-1)); setPage(1); } }}
             className="gap-0 rounded-lg border p-0.5"
           >
             {filters.map((f) => (
@@ -119,7 +133,7 @@ export function TeamActivity() {
                 className="gap-1.5 rounded-md px-3 text-xs aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/10 aria-pressed:hover:text-primary"
               >
                 {f.label}
-                {f.count && (
+                {f.count != null && (
                   <Badge variant="secondary" className="h-4 min-w-4 rounded-full px-1 text-[9px]">
                     {f.count}
                   </Badge>
@@ -132,7 +146,7 @@ export function TeamActivity() {
             <Input
               placeholder={i.dashboard.searchEngineers}
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               className="h-8 w-48 pl-8 text-xs"
             />
           </div>
@@ -149,27 +163,27 @@ export function TeamActivity() {
           </TableHeader>
           <TableBody>
             {paginated.map((m) => (
-              <TableRow key={m.name}>
+              <TableRow key={m.engineer_id}>
                 <TableCell className="pl-5">
                   <div className="flex items-center gap-2.5">
                     <Avatar className="size-7">
                       <AvatarFallback className="text-[10px]">
-                        {getInitials(m.name)}
+                        {getInitials(m.display_name)}
                       </AvatarFallback>
                     </Avatar>
-                    <span className="text-sm font-medium">{m.name}</span>
+                    <span className="text-sm font-medium">{m.display_name}</span>
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-sm">
-                  {m.openTickets}
+                  {m.open_tickets}
                 </TableCell>
                 <TableCell className="font-mono text-sm">
-                  {m.openPRs}
+                  {m.open_prs}
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Clock className="size-3" />
-                    {m.lastActivity}
+                    {formatRelativeTime(m.last_activity_at)}
                   </div>
                 </TableCell>
                 <TableCell className="pr-5">
@@ -222,16 +236,16 @@ export function TeamActivity() {
               {i.dashboard.page} {page} {i.dashboard.of} {totalPages}
             </span>
             <div className="flex gap-1">
-              <Button variant="outline" size="icon-xs" className="" disabled={page <= 1} onClick={() => setPage(1)}>
+              <Button variant="outline" size="icon-xs" disabled={page <= 1} onClick={() => setPage(1)}>
                 <ChevronsLeft className="size-3" />
               </Button>
-              <Button variant="outline" size="icon-xs" className="" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <Button variant="outline" size="icon-xs" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                 <ChevronLeft className="size-3" />
               </Button>
-              <Button variant="outline" size="icon-xs" className="" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+              <Button variant="outline" size="icon-xs" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
                 <ChevronRight className="size-3" />
               </Button>
-              <Button variant="outline" size="icon-xs" className="" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
+              <Button variant="outline" size="icon-xs" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
                 <ChevronsRight className="size-3" />
               </Button>
             </div>

@@ -216,7 +216,7 @@ export function AppSidebar() {
                 }
               >
                 <Avatar className="size-8 rounded-lg">
-                  <AvatarFallback className="rounded-lg">SC</AvatarFallback>
+                  <AvatarFallback className="rounded-lg">{i.user.name.charAt(0)}{i.user.name.split(" ").pop()?.charAt(0)}</AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-semibold">{i.user.name}</span>

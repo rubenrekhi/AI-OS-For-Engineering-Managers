@@ -16,33 +16,53 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
+import type { DashboardMetrics, TeamActivity } from "@/types/database";
+import type { BlockedItemWithStaleness } from "@/repositories/blockers";
 
 const i = t();
 
-const pulseItems = [
-  {
-    label: i.dashboard.shippedThisWeek,
-    value: "24 tickets · 17 PRs",
-    icon: CheckCircle,
-  },
-  {
-    label: i.dashboard.inProgress,
-    value: "18 tickets · 8 PRs",
-    icon: GitPullRequest,
-  },
-  {
-    label: i.dashboard.blockedAtRisk,
-    value: "4 tickets · 3 PRs",
-    icon: AlertTriangle,
-  },
-  {
-    label: i.dashboard.upcomingNextSprint,
-    value: "31 tickets planned",
-    icon: Star,
-  },
-];
+interface DeliveryPulseProps {
+  metrics: (DashboardMetrics & {
+    prs_percentage_change: number | null;
+    tickets_percentage_change: number | null;
+  }) | null;
+  blockers: BlockedItemWithStaleness[];
+  activity: TeamActivity[];
+}
 
-export function DeliveryPulse() {
+export function DeliveryPulse({ metrics, blockers, activity }: DeliveryPulseProps) {
+  const shippedTickets = metrics?.tickets_completed_this_week ?? 0;
+  const shippedPrs = metrics?.prs_merged_this_week ?? 0;
+
+  const inProgressTickets = activity.reduce((sum, a) => sum + a.open_tickets, 0);
+  const inProgressPrs = activity.reduce((sum, a) => sum + a.open_prs, 0);
+
+  const blockedTickets = blockers.filter((b) => b.source === "linear").length;
+  const blockedPrs = blockers.filter((b) => b.source === "github").length;
+
+  const pulseItems = [
+    {
+      label: i.dashboard.shippedThisWeek,
+      value: i.dashboard.ticketsAndPrs(shippedTickets, shippedPrs),
+      icon: CheckCircle,
+    },
+    {
+      label: i.dashboard.inProgress,
+      value: i.dashboard.ticketsAndPrs(inProgressTickets, inProgressPrs),
+      icon: GitPullRequest,
+    },
+    {
+      label: i.dashboard.blockedAtRisk,
+      value: i.dashboard.ticketsAndPrs(blockedTickets, blockedPrs),
+      icon: AlertTriangle,
+    },
+    {
+      label: i.dashboard.upcomingNextSprint,
+      value: i.dashboard.noDataYet,
+      icon: Star,
+    },
+  ];
+
   return (
     <Card>
       <CardHeader className="pb-1">
@@ -50,7 +70,11 @@ export function DeliveryPulse() {
           <Zap className="size-4 text-primary" />
           <CardTitle className="text-sm">{i.dashboard.deliveryPulse}</CardTitle>
         </div>
-        <CardDescription>{i.dashboard.deliveryPulseWeek}</CardDescription>
+        <CardDescription>
+          {metrics?.synced_at
+            ? i.dashboard.lastSynced(new Date(metrics.synced_at))
+            : i.dashboard.noDataYet}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {pulseItems.map((item) => (
