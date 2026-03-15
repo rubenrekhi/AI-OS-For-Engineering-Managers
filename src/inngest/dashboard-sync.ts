@@ -4,7 +4,8 @@ import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateDashboardMetrics } from "@/repositories/metrics";
 import { replaceBlockedItems } from "@/repositories/blockers";
 import { upsertTeamActivity } from "@/repositories/activity";
-import { detectStalePRs, detectBlockedTickets } from "@/services/blockers";
+import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/services/blockers";
+import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
 import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity } from "@/services/dashboard";
 
 // Composio LINEAR_LIST_LINEAR_ISSUES returns state as { name } only — match terminal states by name
@@ -73,19 +74,41 @@ export const dashboardSync = inngest.createFunction(
       return { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, openPRsWithRepo, reviews, slackMessagesRaw };
     });
 
-    // Step 2: Aggregate + Write — pure TypeScript + Supabase, no external calls
+    // Step 2: Detect + Validate + Summarize — find blockers, filter, dedup, then AI-describe
+    const blockers = await step.run("detect-and-validate-blockers", async () => {
+      const { config, engineers, openPRsWithRepo, reviews, linearIssuesRaw, linearStatesRaw, slackMessagesRaw } = data;
+
+      // Build raw description map for AI summarization (Linear descriptions, used later)
+      const rawDescriptions = new Map<string, string>();
+      (linearIssuesRaw as { id: string; description?: string }[]).forEach((i) => {
+        if (i.description) rawDescriptions.set(i.id, i.description);
+      });
+
+      const candidates = [
+        ...detectStalePRs(openPRsWithRepo as never[], reviews as never[][], config.stale_pr_hours, engineers),
+        ...detectBlockedTickets(linearIssuesRaw as never[], linearStatesRaw as never[], engineers),
+        ...detectBlockedFromSlack(slackMessagesRaw, engineers),
+      ];
+
+      // Pass candidates through Claude to filter false positives from free-text sources
+      const validated = await validateBlockersWithAI(candidates);
+      // Regex deduplication: merge Slack entries that explicitly mention a ticket/PR identifier
+      const deduped = deduplicateBlockers(validated);
+      // Semantic deduplication: merge remaining Slack entries that describe the same blocker
+      // without explicitly referencing the identifier
+      const deduped2 = await semanticDeduplicateBlockers(deduped);
+      // AI summarization: generate a plain-English description for each final blocker
+      return summarizeBlockers(deduped2, rawDescriptions);
+    });
+
+    // Step 3: Aggregate + Write — pure TypeScript + Supabase, no external calls
     await step.run("aggregate-and-write", async () => {
-      const { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, openPRsWithRepo, reviews } = data;
+      const { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, openPRsWithRepo } = data;
 
       const prMetrics = aggregatePRCounts([allPRs as never[]]);
       const ticketMetrics = aggregateTicketCounts(linearIssuesRaw as never[], linearStatesRaw as never[]);
       const prTrend = computeTrend(prMetrics.prs_merged_this_week, prMetrics.prs_merged_last_week);
       const ticketTrend = computeTrend(ticketMetrics.tickets_completed_this_week, ticketMetrics.tickets_completed_last_week);
-
-      const blockers = [
-        ...detectStalePRs(openPRsWithRepo as never[], reviews as never[][], config.stale_pr_hours, engineers),
-        ...detectBlockedTickets(linearIssuesRaw as never[], linearStatesRaw as never[], engineers),
-      ];
 
       // Filter to open issues only — match terminal states by name since Composio omits type field
       const openIssues = (linearIssuesRaw as { state?: { name: string } }[])
