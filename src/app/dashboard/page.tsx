@@ -1,10 +1,9 @@
-import { RefreshCw } from "lucide-react";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { BlockersList } from "@/components/dashboard/blockers-list";
 import { DeliveryPulse } from "@/components/dashboard/delivery-pulse";
 import { TeamActivity } from "@/components/dashboard/team-activity";
-import { Button } from "@/components/ui/button";
+import { SyncButton } from "@/components/dashboard/sync-button";
 import { t } from "@/lib/i18n";
 import { getDashboardMetrics } from "@/repositories/metrics";
 import { enrichMetrics, enrichTeamActivity } from "@/services/dashboard";
@@ -98,12 +97,7 @@ export default async function DashboardPage() {
       <DashboardHeader
         title={i.nav.dashboard}
         subtitle={subtitle}
-        actions={
-          <Button variant="default" size="sm">
-            <RefreshCw className="size-3.5" />
-            {i.dashboard.syncNow}
-          </Button>
-        }
+        actions={<SyncButton />}
       />
       <div className="p-6">
         <div className="grid grid-cols-4 gap-4">

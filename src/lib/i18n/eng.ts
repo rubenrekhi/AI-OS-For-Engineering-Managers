@@ -89,6 +89,8 @@ const eng = {
     subtitle: (teamName: string, weekRange: string) =>
       `${teamName} · ${weekRange}`,
     syncNow: "Sync now",
+    syncing: "Syncing…",
+    syncTriggered: "Sync triggered — data will update shortly",
     ticketsCompleted: "Tickets Completed",
     prsMerged: "PRs Merged",
     activeBlockers: "Active Blockers",
