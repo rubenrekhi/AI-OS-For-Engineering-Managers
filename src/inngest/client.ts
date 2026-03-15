@@ -1,2 +1,3 @@
-// Inngest initialization
-// TODO: install inngest and configure client
+import { Inngest } from "inngest";
+
+export const inngest = new Inngest({ id: "sevino" });

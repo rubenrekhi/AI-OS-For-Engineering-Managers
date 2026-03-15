@@ -1,4 +1,8 @@
-// GET/POST/PUT /api/inngest
-// Inngest serve endpoint — registers all background functions (dashboard-sync cron, generate-summary event handler)
+import { serve } from "inngest/next";
+import { inngest } from "@/inngest/client";
+import { dashboardSync } from "@/inngest/dashboard-sync";
 
-export {};
+export const { GET, POST, PUT } = serve({
+  client: inngest,
+  functions: [dashboardSync],
+});
