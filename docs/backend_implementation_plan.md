@@ -29,24 +29,16 @@ Each phase is a clean branch off `main`. Complete, test, PR, merge before starti
 
 1. Sign up at [platform.composio.dev](https://platform.composio.dev)
 2. From the dashboard, copy your **API key** → you'll need it as `COMPOSIO_API_KEY`
-3. Register an OAuth app on each platform:
+3. Connect GitHub, Linear, and Slack using Composio's **default credentials** (no custom OAuth app needed):
 
-   **GitHub:**
-   - github.com → Settings → Developer Settings → OAuth Apps → New OAuth App
-   - Set the callback URL to whatever Composio shows you in their GitHub integration settings
-   - Copy Client ID + Secret into Composio's GitHub integration page
+   For each platform:
+   - In the Composio dashboard, find the integration (GitHub / Linear / Slack)
+   - Do **NOT** toggle "Use your own developer credentials" — leave it off
+   - Click **Connect account**
+   - When prompted for an External User ID, enter **`demo-user`**
+   - Complete the OAuth authorization flow in the popup
 
-   **Linear:**
-   - linear.app → Settings → API → OAuth Applications → Create application
-   - Same flow — copy credentials into Composio's Linear integration page
-
-   **Slack:**
-   - api.slack.com/apps → Create New App → From scratch
-   - Under OAuth & Permissions, add scopes: `channels:history`, `channels:read`, `search:read`, `users:read`
-   - Copy credentials into Composio's Slack integration page
-
-4. Back in Composio's dashboard, click **Connect** for each integration and authorize with your own GitHub, Linear, and Slack accounts
-5. After connecting, find your **Connection ID** in the Composio dashboard (under the connected account) — you'll need this in Step 2.2
+4. After all three connections are established, verify they appear under the `demo-user` entity in the Composio dashboard
 
 ---
 
@@ -57,7 +49,7 @@ Open your Supabase project → SQL Editor → run these two queries:
 **Query 1 — Seed your connection ID into team_config:**
 ```sql
 UPDATE team_config
-SET composio_connection_id = '<your-connection-id-from-composio-dashboard>'
+SET composio_connection_id = 'demo-user'
 WHERE id = (SELECT id FROM team_config LIMIT 1);
 ```
 
@@ -112,14 +104,23 @@ npm install @composio/core @composio/vercel
 
 ---
 
-### 2.5 — [US] Fix `src/lib/config.ts` — Remove Cache
+### 2.5 — [US] Introduce Repository Layer + Fix `src/lib/config.ts`
 
-**File:** `src/lib/config.ts`
+Move all Supabase queries out of `src/lib/config.ts` into a dedicated `src/repositories/` layer. This separates SDK clients (`lib/`) from data access logic (`repositories/`), making each layer independently testable and scalable.
 
-Remove the module-level cache variables and `invalidateCache()` export. Both functions become direct Supabase queries on every call. Serverless instances don't share memory so the cache provided no real benefit.
+**Create `src/repositories/team.ts`** — moves `getTeamConfig()` and `getEngineers()` here. These are the only functions from `config.ts` worth keeping; they just become direct Supabase queries (cache removed — serverless instances don't share memory so the cache provided no real benefit).
 
-**What to keep:** `getTeamConfig()` and `getEngineers()` — just strip the cache guard and the `let cached...` variables.
-**What to remove:** `let cachedConfig`, `let cachedEngineers`, `invalidateCache()` export, all `if (cached...) return cached` guards.
+**Create `src/repositories/metrics.ts`** — `getDashboardMetrics()` extracted from `api/dashboard/metrics/route.ts`.
+
+**Create `src/repositories/blockers.ts`** — `getBlockedItems()` extracted from `api/dashboard/blockers/route.ts`. Uses the `get_blocked_items_with_staleness` RPC (created in step 2.6) instead of a raw `.select('*')`.
+
+**Create `src/repositories/activity.ts`** — `getTeamActivity(sortBy, ascending)` extracted from `api/dashboard/activity/route.ts`.
+
+**Update `src/lib/config.ts`** — strip all Supabase query code. Keep only static constants (e.g. `APP_NAME`).
+
+**Update the three dashboard routes** — replace inline Supabase queries with calls to the new repository functions.
+
+> All future imports of `getTeamConfig` and `getEngineers` use `@/repositories/team`, not `@/lib/config`.
 
 ---
 
@@ -194,7 +195,8 @@ const CURATED_TOOL_SLUGS = [
   "LINEAR_RUN_QUERY_OR_MUTATION",
   "LINEAR_LIST_LINEAR_COMMENTS",
   // GitHub (10)
-  "GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY",
+  // ⚠️ Verified slug (Test 2.A): correct name is GITHUB_LIST_PULL_REQUESTS, not GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY
+  "GITHUB_LIST_PULL_REQUESTS",
   "GITHUB_GET_A_PULL_REQUEST",
   "GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST",
   "GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST",
@@ -228,8 +230,9 @@ export async function getChatTools() {
 
 // Typed params for all tools used in direct mode (cron + summary).
 // Agent mode (chatbot) is untyped — Claude constructs params from natural language.
+// ⚠️ Verified (Test 2.A): tool slug is GITHUB_LIST_PULL_REQUESTS (not GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY)
 type DirectToolParams = {
-  GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY: {
+  GITHUB_LIST_PULL_REQUESTS: {
     owner: string;
     repo: string;
     state: "open" | "closed" | "all";
@@ -239,26 +242,36 @@ type DirectToolParams = {
     repo: string;
     pullNumber: number;
   };
-  GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST: {
-    owner: string;
-    repo: string;
-    pullNumber: number;
-  };
-  LINEAR_LIST_LINEAR_STATES: { teamId: string };
-  LINEAR_LIST_LINEAR_ISSUES: { teamId: string; filter?: Record<string, unknown> };
-  LINEAR_GET_CYCLES_BY_TEAM_ID: { teamId: string };
-  LINEAR_LIST_LINEAR_COMMENTS: { issueId: string };
-  SLACK_SEARCH_MESSAGES: { query: string; channelIds?: string[] };
-  SLACK_FETCH_CONVERSATION_HISTORY: { channelId: string; limit?: number };
+  // GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST does NOT exist in Composio.
+  // Use GITHUB_GET_A_PULL_REQUEST instead — its response includes requested_reviewers[].
+  LINEAR_LIST_LINEAR_STATES: { team_id: string }; // snake_case verified
+  LINEAR_LIST_LINEAR_ISSUES: { team_id: string; filter?: Record<string, unknown> }; // snake_case verified
+  LINEAR_GET_CYCLES_BY_TEAM_ID: { team_id: string }; // snake_case verified; returns data.items[]
+  // LINEAR_LIST_LINEAR_COMMENTS does NOT exist in Composio.
+  // Use LINEAR_GET_LINEAR_ISSUE instead — response includes comments.
+  LINEAR_GET_LINEAR_ISSUE: { issue_id: string }; // snake_case verified
+  SLACK_SEARCH_MESSAGES: { query: string; count?: number; channel_ids?: string[] };
+  // ⚠️ MUST pass count: 20 — default returns only 1 result despite total being higher
+  // ⚠️ MUST pass channel_ids: config.slack_channel_ids — otherwise DMs pollute results
+  // Response: data.messages.matches[] (not data.messages directly)
+  SLACK_FETCH_CONVERSATION_HISTORY: { channel: string; limit?: number }; // param is "channel" not "channelId"
 };
 
 // Direct mode — typed execution for cron + summary use
+// ⚠️ entityId comes from team_config.composio_connection_id — do NOT hardcode
+// ⚠️ Response shape: { data: { <tool_specific_key>: [...] }, successful: bool }
+//    e.g. GITHUB_LIST_PULL_REQUESTS → result.data.pull_requests
+//         LINEAR_LIST_LINEAR_ISSUES → result.data.issues (verify when implementing)
 export async function executeTool<K extends keyof DirectToolParams>(
   toolSlug: K,
   params: DirectToolParams[K],
+  entityId: string,
 ): Promise<unknown> {
-  const session = await composio.create(DEMO_USER_ID);
-  return session.execute(toolSlug, params);
+  return composio.tools.execute(toolSlug, {
+    userId: entityId,
+    arguments: params as Record<string, unknown>,
+    dangerouslySkipVersionCheck: true,
+  });
 }
 ```
 
@@ -273,7 +286,7 @@ We'll create a **temporary** test route, verify it works, then delete it before 
 ```typescript
 import { NextResponse } from 'next/server';
 import { executeTool } from '@/lib/composio';
-import { getTeamConfig } from '@/lib/config';
+import { getTeamConfig } from '@/repositories/team';
 
 export async function GET() {
   const config = await getTeamConfig();
@@ -300,8 +313,13 @@ export async function GET() {
 ### ✅ Commit & Merge — Phase 2
 
 ```bash
-git add src/lib/composio.ts src/lib/config.ts src/app/api/dashboard/blockers/route.ts
-git commit -m "feat(composio): wire SDK client with typed direct-mode params and fix config/blockers routes"
+git add src/lib/composio.ts src/lib/config.ts \
+        src/repositories/team.ts src/repositories/metrics.ts \
+        src/repositories/blockers.ts src/repositories/activity.ts \
+        src/app/api/dashboard/metrics/route.ts \
+        src/app/api/dashboard/blockers/route.ts \
+        src/app/api/dashboard/activity/route.ts
+git commit -m "feat(composio): wire SDK client, introduce repository layer, and fix dashboard routes"
 git push origin feat/composio
 ```
 
@@ -319,7 +337,9 @@ git checkout main && git pull && git checkout -b feat/inngest
 **What this phase produces:** The full 15-minute cron pipeline — Inngest wired, all services implemented, data flowing from GitHub/Linear into Supabase cache tables.
 
 **Dependency order within this phase (do not reorder):**
-`client.ts` → `api/inngest/route.ts` → services → `dashboard-sync.ts`
+`client.ts` → `api/inngest/route.ts` → services → repositories (write methods) → `dashboard-sync.ts`
+
+> **Repository rule:** All Supabase writes in Inngest functions go through `src/repositories/` — do not import `supabase` directly in `inngest/` files.
 
 ---
 
@@ -385,7 +405,7 @@ export const { GET, POST, PUT } = serve({
 });
 ```
 
-> This file imports `dashboardSync` which doesn't exist yet — that's fine, TypeScript will error until we write it in Step 3.9. We write this now so the dependency is clear; the build will pass once all files exist.
+> This file imports `dashboardSync` which doesn't exist yet — that's fine, TypeScript will error until we write it in Step 3.10. We write this now so the dependency is clear; the build will pass once all files exist.
 
 ---
 
@@ -495,12 +515,34 @@ export function buildTeamActivity(
   openIssues: any[],
   engineers: Engineer[]
 ): Omit<TeamActivity, 'id' | 'synced_at'>[]
+
+// Adds prs_percentage_change and tickets_percentage_change to a DashboardMetrics row.
+// Used by api/dashboard/metrics/route.ts to avoid business logic in the HTTP layer.
+export function enrichMetrics(data: DashboardMetrics): DashboardMetrics & {
+  prs_percentage_change: number | null;
+  tickets_percentage_change: number | null;
+}
+
+// Adds status: 'active' | 'idle' to each TeamActivity row based on last_activity_at.
+// "Active" = last activity within the past hour. Used by api/dashboard/activity/route.ts.
+export const ACTIVE_THRESHOLD_MS = 60 * 60 * 1000;
+export function enrichTeamActivity(
+  rows: TeamActivity[]
+): (TeamActivity & { status: 'active' | 'idle' })[]
 ```
 
 **Key logic notes:**
 - "This week" boundaries: use `startOfWeek` / `endOfWeek` (Monday-based). You can compute this with plain Date arithmetic — no date library needed.
 - A PR counts as "merged this week" if `pr.merged_at` falls within this week's range and `pr.state === 'closed'` with a merge commit.
 - `buildTeamActivity`: group open PRs by `pr.user.login`, resolve to engineer via `resolveEngineerByGithub`. Group open issues by `issue.assignee.id`, resolve via `resolveEngineerByLinear`. Merge into one row per engineer.
+- `enrichMetrics`: percentage change is `null` if `lastWeek === 0` (avoid divide-by-zero).
+- `enrichTeamActivity`: compare `Date.now() - new Date(row.last_activity_at).getTime()` against `ACTIVE_THRESHOLD_MS`.
+
+**Also update these two existing routes once `services/dashboard.ts` exists:**
+- `src/app/api/dashboard/metrics/route.ts` — replace inline percentage math with `enrichMetrics(data)`
+- `src/app/api/dashboard/activity/route.ts` — replace inline status map with `enrichTeamActivity(data)`
+
+Add both files to the Phase 3 commit.
 
 ---
 
@@ -513,7 +555,7 @@ Before wiring services into the cron, verify the logic works against real data. 
 ```typescript
 import { NextResponse } from 'next/server';
 import { executeTool } from '@/lib/composio';
-import { getTeamConfig, getEngineers } from '@/lib/config';
+import { getTeamConfig, getEngineers } from '@/repositories/team';
 import { detectStalePRs } from '@/services/blockers';
 import { aggregatePRCounts, computeTrend } from '@/services/dashboard';
 
@@ -530,7 +572,7 @@ export async function GET() {
     executeTool('LINEAR_LIST_LINEAR_STATES', { teamId: config.linear_team_id }),
   ]);
 
-  const counts = aggregatePRCounts([[allPRs as any[]]]);
+  const counts = aggregatePRCounts([allPRs as any[]]);
   const trend = computeTrend(counts.prs_merged_this_week, counts.prs_merged_last_week);
 
   const openPRs = (allPRs as any[]).filter(pr => pr.state === 'open');
@@ -551,7 +593,51 @@ export async function GET() {
 
 ---
 
-### 3.9 — [US] Write `src/inngest/dashboard-sync.ts`
+### 3.9 — [US] Extend Repositories with Write Methods
+
+Add write methods to the three existing repository files so `dashboard-sync.ts` never imports `supabase` directly.
+
+**`src/repositories/metrics.ts`** — add:
+```typescript
+export async function updateDashboardMetrics(
+  metrics: Omit<DashboardMetrics, 'id' | 'synced_at'>
+): Promise<void> {
+  const { data: existing } = await supabase.from('dashboard_metrics').select('id').single();
+  const { error } = await supabase
+    .from('dashboard_metrics')
+    .update({ ...metrics, synced_at: new Date().toISOString() })
+    .eq('id', existing!.id);
+  if (error) throw new Error(`Failed to update dashboard metrics: ${error.message}`);
+}
+```
+
+**`src/repositories/blockers.ts`** — add:
+```typescript
+export async function replaceBlockedItems(
+  items: Omit<BlockedItem, 'id' | 'synced_at'>[]
+): Promise<void> {
+  const { error } = await supabase.rpc('replace_blocked_items', { new_items: items });
+  if (error) throw new Error(`Failed to replace blocked items: ${error.message}`);
+}
+```
+
+**`src/repositories/activity.ts`** — add:
+```typescript
+export async function upsertTeamActivity(
+  rows: Omit<TeamActivity, 'id' | 'synced_at'>[]
+): Promise<void> {
+  for (const row of rows) {
+    const { error } = await supabase
+      .from('team_activity')
+      .upsert({ ...row, synced_at: new Date().toISOString() }, { onConflict: 'engineer_id' });
+    if (error) throw new Error(`Failed to upsert team activity: ${error.message}`);
+  }
+}
+```
+
+---
+
+### 3.10 — [US] Write `src/inngest/dashboard-sync.ts`
 
 **File:** `src/inngest/dashboard-sync.ts`
 
@@ -560,8 +646,10 @@ The 15-minute cron. Two Inngest steps (Gather → Write).
 ```typescript
 import { inngest } from "@/inngest/client";
 import { executeTool } from "@/lib/composio";
-import { getTeamConfig, getEngineers } from "@/lib/config";
-import { supabase } from "@/lib/supabase";
+import { getTeamConfig, getEngineers } from "@/repositories/team";
+import { updateDashboardMetrics } from "@/repositories/metrics";
+import { replaceBlockedItems } from "@/repositories/blockers";
+import { upsertTeamActivity } from "@/repositories/activity";
 import { detectStalePRs, detectBlockedTickets } from "@/services/blockers";
 import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity } from "@/services/dashboard";
 
@@ -579,7 +667,7 @@ export const dashboardSync = inngest.createFunction(
       const [prsByRepo, linearStates, linearIssues] = await Promise.all([
         Promise.all(
           config.github_repos.map((repo) =>
-            executeTool("GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY", {
+            executeTool("GITHUB_LIST_PULL_REQUESTS", {
               owner: config.github_org,
               repo,
               state: "all",
@@ -629,24 +717,11 @@ export const dashboardSync = inngest.createFunction(
       const openIssues = (linearIssues as any[]).filter((i) => !terminalStateIds.has(i.state.id));
       const activity = buildTeamActivity(openPRs as any[], openIssues, engineers);
 
-      // Write to Supabase
-      // dashboard_metrics is a single-row table — UPDATE the existing row rather than INSERT.
-      // upsert() without an id would INSERT a new row every run (auto-generated PK never conflicts).
-      // blocked_count reflects how many blocker rows we're about to write.
-      const { data: existingMetrics } = await supabase.from("dashboard_metrics").select("id").single();
-      await supabase.from("dashboard_metrics").update({
-        ...metrics,
-        blocked_count: blockers.length,
-        synced_at: new Date().toISOString(),
-      }).eq("id", existingMetrics!.id);
+      // Write to Supabase via repositories — no direct supabase calls in Inngest functions
+      await updateDashboardMetrics({ ...metrics, blocked_count: blockers.length });
       // Atomic: DELETE + INSERT in a single transaction — table is never empty mid-write
-      await supabase.rpc("replace_blocked_items", { new_items: blockers });
-      for (const row of activity) {
-        await supabase.from("team_activity").upsert(
-          { ...row, synced_at: new Date().toISOString() },
-          { onConflict: "engineer_id" }
-        );
-      }
+      await replaceBlockedItems(blockers);
+      await upsertTeamActivity(activity);
     });
   }
 );
@@ -698,8 +773,10 @@ npx inngest-cli@latest dev
 ```bash
 git add src/inngest/client.ts src/inngest/dashboard-sync.ts \
         src/app/api/inngest/route.ts \
-        src/services/engineers.ts src/services/blockers.ts src/services/dashboard.ts
-git commit -m "feat(inngest): wire cron pipeline — inngest client, dashboard-sync, and services layer"
+        src/services/engineers.ts src/services/blockers.ts src/services/dashboard.ts \
+        src/repositories/metrics.ts src/repositories/blockers.ts src/repositories/activity.ts \
+        src/app/api/dashboard/metrics/route.ts src/app/api/dashboard/activity/route.ts
+git commit -m "feat(inngest): wire cron pipeline — inngest client, dashboard-sync, services, and repository write methods"
 git push origin feat/inngest
 ```
 
@@ -764,12 +841,51 @@ export const ChatMessageSchema = z.object({
   content: z.string(),
 });
 
-export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+// Named RequestMessage (not ChatMessage) to avoid collision with the ChatMessage
+// interface in src/types/database.ts, which has a wider shape (toolCalls, sources).
+// RequestMessage = what the client sends in. ChatMessage (database.ts) = what gets stored.
+export type RequestMessage = z.infer<typeof ChatMessageSchema>;
 ```
 
 ---
 
-### 4.4 — [US] Write `src/app/api/chat/route.ts`
+### 4.4 — [US] Write `src/repositories/chat.ts`
+
+**File:** `src/repositories/chat.ts`
+
+```typescript
+import { supabase } from '@/lib/supabase';
+import type { ChatMessage } from '@/types/database';
+
+export async function createChatSession(): Promise<string> {
+  const { data, error } = await supabase
+    .from('chat_sessions')
+    .insert({ messages: [], message_count: 0 })
+    .select('id')
+    .single();
+  if (error) throw new Error(`Failed to create chat session: ${error.message}`);
+  return data.id;
+}
+
+export async function updateChatSession(
+  sessionId: string,
+  messages: ChatMessage[]
+): Promise<void> {
+  const { error } = await supabase
+    .from('chat_sessions')
+    .update({
+      messages,
+      message_count: messages.length,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId);
+  if (error) throw new Error(`Failed to update chat session: ${error.message}`);
+}
+```
+
+---
+
+### 4.5 — [US] Write `src/app/api/chat/route.ts`
 
 **File:** `src/app/api/chat/route.ts`
 
@@ -779,13 +895,15 @@ The streaming chat endpoint.
 
 ```typescript
 import { streamText } from "ai";
+import type { CoreMessage } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { claude } from "@/lib/ai";
 import { getChatTools } from "@/lib/composio";
-import { getTeamConfig } from "@/lib/config";
-import { supabase } from "@/lib/supabase";
+import { getTeamConfig } from "@/repositories/team";
+import { createChatSession, updateChatSession } from "@/repositories/chat";
 import { ChatMessageSchema } from "@/types/schemas";
+import type { ChatMessage } from "@/types/database";
 
 const RequestSchema = z.object({
   messages: z.array(ChatMessageSchema),
@@ -799,15 +917,7 @@ export async function POST(req: NextRequest) {
   const [tools, config] = await Promise.all([getChatTools(), getTeamConfig()]);
 
   // Create session row first so we have the ID to return in a header
-  let currentSessionId = sessionId;
-  if (!currentSessionId) {
-    const { data } = await supabase
-      .from("chat_sessions")
-      .insert({ messages: [], message_count: 0 })
-      .select("id")
-      .single();
-    currentSessionId = data!.id;
-  }
+  const currentSessionId = sessionId ?? await createChatSession();
 
   const result = streamText({
     model: claude,
@@ -817,23 +927,22 @@ export async function POST(req: NextRequest) {
 You have access to tools that can query GitHub, Linear, and Slack in real time.
 Always cite the source URL when referencing a specific PR, ticket, or message.
 Today's date is ${new Date().toISOString().split('T')[0]}.`,
-    messages,
+    // Cast required: Zod infers role as 'user' | 'assistant' (union) but streamText
+    // expects CoreMessage[] which is a discriminated union with exact role literals.
+    messages: messages as CoreMessage[],
     onFinish: async ({ response }) => {
-      const allMessages = [...messages, ...response.messages];
-      await supabase
-        .from("chat_sessions")
-        .update({
-          messages: allMessages,
-          message_count: allMessages.length,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", currentSessionId);
+      // Cast to database ChatMessage[] — response.messages from the AI SDK
+      // has a wider type but the shape is compatible for storage.
+      const allMessages = [...messages, ...response.messages] as ChatMessage[];
+      await updateChatSession(currentSessionId, allMessages);
     },
   });
 
-  const response = result.toDataStreamResponse();
-  response.headers.set("X-Session-ID", currentSessionId!);
-  return response;
+  // Pass the session ID as a header option — do NOT call response.headers.set()
+  // after the fact, as Response.headers is immutable once constructed.
+  return result.toDataStreamResponse({
+    headers: { "X-Session-ID": currentSessionId },
+  });
 }
 ```
 
@@ -876,7 +985,7 @@ curl -X POST http://localhost:3000/api/chat \
 ### ✅ Commit & Merge — Phase 4
 
 ```bash
-git add src/lib/ai.ts src/types/schemas.ts src/app/api/chat/route.ts
+git add src/lib/ai.ts src/types/schemas.ts src/repositories/chat.ts src/app/api/chat/route.ts
 git commit -m "feat(claude): wire chat API with streaming, Composio tools, and session persistence"
 git push origin feat/claude
 ```
@@ -894,7 +1003,7 @@ git checkout main && git pull && git checkout -b feat/summary
 
 **What this phase produces:** The full summary generation pipeline — Claude synthesises a 4-section weekly report from live Composio data, stored in Supabase and pollable via API.
 
-**Dependency order:** `schemas.ts` additions → `services/summary.ts` → `generate-summary.ts` → update `api/inngest/route.ts` → `api/summary/route.ts`
+**Dependency order (do not reorder):** 5.1 schemas.ts → 5.2 services/summary.ts → 5.3 repositories/reports.ts → 5.4 generate-summary.ts → 5.5 update api/inngest/route.ts → 5.6 api/summary/route.ts
 
 ---
 
@@ -929,7 +1038,9 @@ export const WeeklyReportSchema = z.object({
   })),
 });
 
-export type WeeklyReport = z.infer<typeof WeeklyReportSchema>;
+// Named WeeklyReportOutput (not WeeklyReport) to avoid collision with the WeeklyReport
+// interface in src/types/database.ts. Use this type when you need the inferred Zod type.
+export type WeeklyReportOutput = z.infer<typeof WeeklyReportSchema>;
 ```
 
 This schema is passed directly to `generateObject()` — Claude will return JSON that conforms to it.
@@ -952,12 +1063,14 @@ Do not invent data. If information is missing, note the gap rather than guessing
 }
 ```
 
-**`getReportingPeriod()`** — returns the current week's Mon–Sun range:
+**`getReportingPeriod()`** — returns the current week's Mon–Sun date range (UTC):
 ```typescript
 export function getReportingPeriod(): { start: Date; end: Date; label: string } {
-  // Compute Monday 00:00 UTC of the current week
-  // and Sunday 23:59 UTC of the current week
-  // Return both dates and a human label like "March 10–16, 2026"
+  // Compute Monday 00:00 UTC of the current week and Sunday 23:59 UTC.
+  // label = human date range only, e.g. "March 10–16, 2026"
+  // Sprint info (e.g. "Sprint 23 — 3 days remaining") is NOT computed here
+  // because it requires linearCycles data. formatGatheredData() appends
+  // sprint context to the label using linearCycles.
 }
 ```
 
@@ -987,6 +1100,7 @@ The formatter pre-computes everything so Claude only needs to analyze and write 
 ```markdown
 ## Reporting Period
 March 10–16, 2026 (Sprint 23 — 3 days remaining)
+<!-- date range from getReportingPeriod(); sprint info appended by formatGatheredData() using linearCycles -->
 
 ## What Shipped This Week
 PRs merged:
@@ -1043,20 +1157,81 @@ Mike L: 2 open PRs, 3 open tickets, last active 3h ago
 
 ---
 
-### 5.3 — [US] Write `src/inngest/generate-summary.ts`
+### 5.3 — [US] Write `src/repositories/reports.ts`
+
+**File:** `src/repositories/reports.ts`
+
+```typescript
+import { supabase } from '@/lib/supabase';
+import type { WeeklyReport } from '@/types/database';
+
+export async function createWeeklyReport(
+  reportingPeriodStart: Date,
+  reportingPeriodEnd: Date
+): Promise<string> {
+  const { data, error } = await supabase
+    .from('weekly_reports')
+    .insert({
+      status: 'generating',
+      reporting_period_start: reportingPeriodStart.toISOString(),
+      reporting_period_end: reportingPeriodEnd.toISOString(),
+    })
+    .select('id')
+    .single();
+  if (error) throw new Error(`Failed to create weekly report: ${error.message}`);
+  return data.id;
+}
+
+export async function updateWeeklyReport(
+  reportId: string,
+  updates: Partial<Pick<WeeklyReport, 'report_data' | 'status' | 'error_message' | 'generation_time_ms' | 'model_used'>>
+): Promise<void> {
+  const { error } = await supabase
+    .from('weekly_reports')
+    .update(updates)
+    .eq('id', reportId);
+  if (error) throw new Error(`Failed to update weekly report: ${error.message}`);
+}
+
+export async function getWeeklyReport(reportId: string): Promise<WeeklyReport> {
+  const { data, error } = await supabase
+    .from('weekly_reports')
+    .select('*')
+    .eq('id', reportId)
+    .single();
+  if (error) throw new Error(`Failed to get weekly report: ${error.message}`);
+  return data;
+}
+
+export async function getLatestWeeklyReport(): Promise<WeeklyReport | null> {
+  const { data, error } = await supabase
+    .from('weekly_reports')
+    .select('*')
+    .eq('status', 'completed')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+  if (error && error.code !== 'PGRST116') throw new Error(`Failed to get latest report: ${error.message}`);
+  return data ?? null;
+}
+```
+
+---
+
+### 5.4 — [US] Write `src/inngest/generate-summary.ts`
 
 **File:** `src/inngest/generate-summary.ts`
 
-Three Inngest steps: Gather → Synthesize → Store. Triggered by the `summary/generate` event (fired from the API route in Step 5.5).
+Three Inngest steps: Gather → Synthesize → Store. Triggered by the `summary/generate` event (fired from the API route in Step 5.6).
 
 **Key structure:**
 
 ```typescript
 import { inngest } from "@/inngest/client";
 import { executeTool } from "@/lib/composio";
-import { claude } from "@/lib/ai";
-import { getTeamConfig, getEngineers } from "@/lib/config";
-import { supabase } from "@/lib/supabase";
+import { claude, MODEL_ID } from "@/lib/ai";
+import { getTeamConfig, getEngineers } from "@/repositories/team";
+import { updateWeeklyReport } from "@/repositories/reports";
 import { generateObject } from "ai";
 import { WeeklyReportSchema } from "@/types/schemas";
 import { buildSummarySystemPrompt, getReportingPeriod, formatGatheredData } from "@/services/summary";
@@ -1069,10 +1244,7 @@ export const generateSummary = inngest.createFunction(
     onFailure: async ({ event, error }) => {
       // onFailure receives a failure wrapper event — the original event is nested inside.
       const { reportId } = event.data.event.data;
-      await supabase
-        .from("weekly_reports")
-        .update({ status: "failed", error_message: error.message })
-        .eq("id", reportId);
+      await updateWeeklyReport(reportId, { status: "failed", error_message: error.message });
     },
   },
   { event: "summary/generate" },
@@ -1090,19 +1262,23 @@ export const generateSummary = inngest.createFunction(
         await Promise.all([
           Promise.all(
             config.github_repos.map((repo) =>
-              executeTool("GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY", {
+              executeTool("GITHUB_LIST_PULL_REQUESTS", {
                 owner: config.github_org,
                 repo,
                 state: "all",
               })
             )
           ),
-          executeTool("LINEAR_LIST_LINEAR_STATES", { teamId: config.linear_team_id }),
-          executeTool("LINEAR_LIST_LINEAR_ISSUES",  { teamId: config.linear_team_id }),
-          executeTool("LINEAR_GET_CYCLES_BY_TEAM_ID", { teamId: config.linear_team_id }),
+          executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }),
+          executeTool("LINEAR_LIST_LINEAR_ISSUES",  { team_id: config.linear_team_id }),
+          executeTool("LINEAR_GET_CYCLES_BY_TEAM_ID", { team_id: config.linear_team_id }),
           executeTool("SLACK_SEARCH_MESSAGES", {
-            query: "blocked OR delayed OR risk OR at-risk",
-            channelIds: config.slack_channel_ids,
+            // date-filter to last 24h — EMs care about what's blocked NOW, not 3 weeks ago
+            // channel_ids excludes DMs — engineers expect DMs to be private; legitimate
+            // blockers are discussed in team channels anyway
+            query: `blocked OR delayed OR risk OR at-risk after:${yesterday}`,
+            count: 20,
+            channel_ids: config.slack_channel_ids,  // seeded from onboarding; excludes DMs
           }),
         ]);
 
@@ -1168,14 +1344,12 @@ export const generateSummary = inngest.createFunction(
 
     // Step 3: Store result in weekly_reports
     await step.run("store-result", async () => {
-      await supabase
-        .from("weekly_reports")
-        .update({
-          report_data: report,
-          status: "completed",
-          generation_time_ms: Date.now() - startedAt,
-        })
-        .eq("id", reportId);
+      await updateWeeklyReport(reportId, {
+        report_data: report,
+        status: "completed",
+        model_used: MODEL_ID,
+        generation_time_ms: Date.now() - startedAt,
+      });
     });
   }
 );
@@ -1185,7 +1359,7 @@ export const generateSummary = inngest.createFunction(
 
 ---
 
-### 5.4 — [US] Update `src/app/api/inngest/route.ts` — Register `generateSummary`
+### 5.5 — [US] Update `src/app/api/inngest/route.ts` — Register `generateSummary`
 
 **File:** `src/app/api/inngest/route.ts`
 
@@ -1205,31 +1379,39 @@ export const { GET, POST, PUT } = serve({
 
 ---
 
-### 5.5 — [US] Write `src/app/api/summary/route.ts`
+### 5.6 — [US] Write `src/app/api/summary/route.ts`
 
 **File:** `src/app/api/summary/route.ts`
 
 Two handlers:
 
+**Imports:**
+```typescript
+import { NextRequest, NextResponse } from 'next/server';
+import { inngest } from '@/inngest/client';
+import { getReportingPeriod } from '@/services/summary';
+import { createWeeklyReport, getWeeklyReport, getLatestWeeklyReport } from '@/repositories/reports';
+```
+
 **`POST /api/summary`** — triggers generation:
 ```typescript
-// 1. Compute the reporting period (Mon–Sun of current week)
-// 2. Insert a row into weekly_reports with status='generating'
-// 3. Fire the 'summary/generate' Inngest event with { reportId, startedAt }
+// 1. const period = getReportingPeriod()  (from services/summary.ts)
+// 2. const reportId = await createWeeklyReport(period.start, period.end)
+// 3. Fire the 'summary/generate' Inngest event with { reportId, startedAt: Date.now() }
 // 4. Return { reportId } to the client immediately
 ```
 
 **`GET /api/summary?id={reportId}`** — poll for status:
 ```typescript
-// SELECT * FROM weekly_reports WHERE id = reportId
+// const report = await getWeeklyReport(reportId)
 // Returns the full row including status ('generating' | 'completed' | 'failed')
 // Client polls this every 2–3 seconds until status !== 'generating'
 ```
 
 **`GET /api/summary`** (no query param) — fetch latest completed report:
 ```typescript
-// SELECT * FROM weekly_reports WHERE status = 'completed'
-// ORDER BY created_at DESC LIMIT 1
+// const report = await getLatestWeeklyReport()
+// Returns null if no completed report exists yet
 ```
 
 ---
@@ -1274,6 +1456,7 @@ curl http://localhost:3000/api/summary
 ```bash
 git add src/types/schemas.ts \
         src/services/summary.ts \
+        src/repositories/reports.ts \
         src/inngest/generate-summary.ts \
         src/app/api/inngest/route.ts \
         src/app/api/summary/route.ts
@@ -1336,7 +1519,11 @@ Run through all three user-facing flows in sequence:
 | File | Phase |
 |------|-------|
 | `src/lib/composio.ts` | 2 |
-| `src/lib/config.ts` (cache removed) | 2 |
+| `src/lib/config.ts` (static constants only) | 2 |
+| `src/repositories/team.ts` | 2 |
+| `src/repositories/metrics.ts` | 2 |
+| `src/repositories/blockers.ts` | 2 |
+| `src/repositories/activity.ts` | 2 |
 | `src/app/api/dashboard/blockers/route.ts` (stale_hours live) | 2 |
 | `src/inngest/client.ts` | 3 |
 | `src/app/api/inngest/route.ts` | 3 (updated in 5) |
@@ -1346,7 +1533,9 @@ Run through all three user-facing flows in sequence:
 | `src/inngest/dashboard-sync.ts` | 3 |
 | `src/lib/ai.ts` | 4 |
 | `src/types/schemas.ts` | 4 (updated in 5) |
+| `src/repositories/chat.ts` | 4 |
 | `src/app/api/chat/route.ts` | 4 |
+| `src/repositories/reports.ts` | 5 |
 | `src/services/summary.ts` | 5 |
 | `src/inngest/generate-summary.ts` | 5 |
 | `src/app/api/summary/route.ts` | 5 |
@@ -1375,9 +1564,9 @@ src/
 │       ├── inngest/
 │       │   └── route.ts              🔧 Phase 3 (updated Phase 5) — Inngest webhook handler
 │       ├── dashboard/
-│       │   ├── metrics/route.ts      ✅ Phase 1 — reads from Supabase directly
-│       │   ├── blockers/route.ts     🔧 Phase 2 — updated to use RPC for live stale_hours
-│       │   └── activity/route.ts     ✅ Phase 1 — reads from Supabase directly
+│       │   ├── metrics/route.ts      🔧 Phase 2 — uses repositories/metrics; updated Phase 3 to call enrichMetrics()
+│       │   ├── blockers/route.ts     🔧 Phase 2 — uses repositories/blockers RPC for live stale_hours
+│       │   └── activity/route.ts     🔧 Phase 2 — uses repositories/activity; updated Phase 3 to call enrichTeamActivity()
 │       ├── chat/
 │       │   └── route.ts              🔧 Phase 4 — streams Claude response, returns X-Session-ID
 │       └── summary/
@@ -1388,6 +1577,14 @@ src/
 │   ├── dashboard-sync.ts             🔧 Phase 3 — cron: gather → aggregate → write
 │   └── generate-summary.ts          🔧 Phase 5 — event: fetch → generate → save
 │
+├── repositories/                     ← All Supabase reads and writes — one file per domain
+│   ├── team.ts                       🔧 Phase 2 — getTeamConfig(), getEngineers()
+│   ├── metrics.ts                    🔧 Phase 2 (read) / Phase 3 (write: updateDashboardMetrics)
+│   ├── blockers.ts                   🔧 Phase 2 (read) / Phase 3 (write: replaceBlockedItems)
+│   ├── activity.ts                   🔧 Phase 2 (read) / Phase 3 (write: upsertTeamActivity)
+│   ├── chat.ts                       🔧 Phase 4 — createChatSession(), updateChatSession()
+│   └── reports.ts                    🔧 Phase 5 — createWeeklyReport(), updateWeeklyReport(), getWeeklyReport(), getLatestWeeklyReport()
+│
 ├── services/                         ← Pure business logic — NO I/O imports allowed
 │   ├── engineers.ts                  🔧 Phase 3 — map raw Composio data to Engineer shape
 │   ├── blockers.ts                   🔧 Phase 3 — detect blocked tickets from Linear data
@@ -1396,7 +1593,7 @@ src/
 │
 ├── lib/                              ← SDK clients and utilities (one concern per file)
 │   ├── supabase.ts                   ✅ Phase 1 — Supabase service-role client
-│   ├── config.ts                     🔧 Phase 2 — getTeamConfig(), getEngineers() (no cache)
+│   ├── config.ts                     🔧 Phase 2 — static constants only (APP_NAME); DB queries moved to repositories/
 │   ├── composio.ts                   🔧 Phase 2 — executeTool(), getChatTools()
 │   ├── ai.ts                         🔧 Phase 4 — claude model instance, MODEL_ID
 │   ├── utils.ts                      ✅ pre-built
@@ -1431,10 +1628,11 @@ src/
 
 | Layer | Directory | Rule |
 |-------|-----------|------|
-| **HTTP** | `app/api/` | Receive request → call service or Inngest → return response. No business logic. |
-| **Background Jobs** | `inngest/` | Orchestrate multi-step flows. Call `lib/` for I/O, call `services/` for logic, write to Supabase. |
+| **HTTP** | `app/api/` | Receive request → call repository or Inngest → return response. No business logic. |
+| **Background Jobs** | `inngest/` | Orchestrate multi-step flows. Call `lib/` for I/O, call `services/` for logic, call `repositories/` for DB writes. |
 | **Business Logic** | `services/` | Pure functions. Input: raw data. Output: typed domain objects. Zero I/O. |
-| **SDK Clients** | `lib/` | One file per external system. Exports typed functions. Never imports from `services/`. |
+| **Data Access** | `repositories/` | All Supabase reads and writes. One file per domain (team, metrics, blockers, activity, chat, reports). Never imports from `services/`. |
+| **SDK Clients** | `lib/` | One file per external system. Exports typed functions. Never imports from `services/` or `repositories/`. |
 | **Types** | `types/` | Shared TypeScript interfaces and Zod schemas. Imported by all layers. |
 | **Frontend** | `app/dashboard/`, `components/`, `hooks/` | React only. Never import from `inngest/` or `services/`. |
 
@@ -1444,25 +1642,31 @@ src/
 
 ```
 app/api/route.ts
-  → lib/*         (SDK calls if needed)
-  → services/*    (business logic)
-  → types/*       (request/response types)
+  → repositories/*  (all DB reads/writes)
+  → lib/*           (SDK calls if needed)
+  → services/*      (business logic if needed)
+  → types/*         (request/response types)
 
 inngest/*.ts
-  → lib/*         (composio, ai, supabase, config)
-  → services/*    (pure transform logic)
+  → repositories/*  (DB reads and writes)
+  → lib/*           (composio, ai, config)
+  → services/*      (pure transform logic)
+  → types/*
+
+repositories/*.ts
+  → lib/supabase    ONLY — no services, no composio, no ai
   → types/*
 
 services/*.ts
-  → types/*       ONLY — no lib, no supabase, no composio
+  → types/*         ONLY — no lib, no repositories, no supabase
   (receives data as arguments, returns typed results)
 
 lib/*.ts
   → types/*
-  → other lib/*   (e.g., ai.ts imports composio.ts for agent tools)
+  → other lib/*     (e.g., ai.ts imports composio.ts for agent tools)
 
 types/*.ts
-  → nothing       (leaf node — no imports from this project)
+  → nothing         (leaf node — no imports from this project)
 ```
 
 **Critical:** `services/` must never import from `lib/`, `inngest/`, or `app/`. If a service needs data from Supabase or Composio, the caller (Inngest function or API route) fetches it and passes it in as a parameter.
@@ -1475,7 +1679,7 @@ types/*.ts
 Cron trigger (every 15 min)
   └─ inngest/dashboard-sync.ts
        ├─ Step 1 "gather"
-       │    ├─ lib/config.ts       → getTeamConfig(), getEngineers()
+       │    ├─ repositories/team.ts → getTeamConfig(), getEngineers()
        │    └─ lib/composio.ts     → executeTool()
        │         ├─ GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY  (per repo, parallel)
        │         ├─ LINEAR_LIST_LINEAR_STATES                   (parallel)
@@ -1498,16 +1702,18 @@ HTTP POST /api/summary
        └─ inngest.send("summary/generate")
             └─ inngest/generate-summary.ts
                  ├─ Step 1 "gather-data"
-                 │    ├─ lib/config.ts       → getTeamConfig(), getEngineers()
+                 │    ├─ repositories/team.ts → getTeamConfig(), getEngineers()
                  │    └─ lib/composio.ts     → executeTool()
                  │         ├─ GITHUB_LIST_PULL_REQUESTS_IN_A_REPOSITORY       (per repo, parallel)
                  │         ├─ LINEAR_LIST_LINEAR_STATES                        (parallel)
                  │         ├─ LINEAR_LIST_LINEAR_ISSUES                        (parallel)
                  │         ├─ LINEAR_GET_CYCLES_BY_TEAM_ID                     (parallel)
-                 │         ├─ SLACK_SEARCH_MESSAGES                            (parallel)
+                 │         ├─ SLACK_SEARCH_MESSAGES (count:20, channel_ids)     (parallel)
                  │         ├─ GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST           (per open PR, after batch 1)
-                 │         ├─ GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST   (per open PR, parallel with reviews)
-                 │         └─ LINEAR_LIST_LINEAR_COMMENTS                      (per blocked issue, after batch 1)
+                 │         └─ LINEAR_GET_LINEAR_ISSUE                          (per blocked issue, after batch 1)
+                 │         NOTE: GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST does not exist in Composio
+                 │               Use GITHUB_GET_A_PULL_REQUEST.requested_reviewers[] instead
+                 │               LINEAR_LIST_LINEAR_COMMENTS does not exist — use LINEAR_GET_LINEAR_ISSUE
                  ├─ Step 2 "synthesize-with-claude"
                  │    ├─ services/summary.ts → buildSummarySystemPrompt, formatGatheredData
                  │    └─ lib/ai.ts           → generateObject(WeeklyReportSchema)
