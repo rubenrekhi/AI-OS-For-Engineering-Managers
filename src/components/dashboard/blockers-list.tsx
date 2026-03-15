@@ -1,45 +1,11 @@
-import { AlertTriangle, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle, Clock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
+import type { BlockedItemWithStaleness } from "@/repositories/blockers";
 
 const i = t();
-
-const blockers = [
-  {
-    id: "LIN-421",
-    title: "Auth service intermittent timeouts in prod",
-    owner: "Marcus R.",
-    source: "linear" as const,
-    age: "3d 4h",
-    severity: "high" as const,
-  },
-  {
-    id: "PR-238",
-    title: "Feature: Add rate limiting to webhook endpoint",
-    owner: "Priya K.",
-    source: "github" as const,
-    age: "2d 16h",
-    severity: "medium" as const,
-  },
-  {
-    id: "LIN-418",
-    title: "Data pipeline migration blocked on infra approval",
-    owner: "Jake T.",
-    source: "linear" as const,
-    age: "4d 2h",
-    severity: "high" as const,
-  },
-  {
-    id: "PR-241",
-    title: "Refactor: Consolidate API response types",
-    owner: "Dana L.",
-    source: "github" as const,
-    age: "1d 22h",
-    severity: "low" as const,
-  },
-];
 
 const severityColor = {
   high: "bg-red-500",
@@ -47,7 +13,26 @@ const severityColor = {
   low: "bg-muted-foreground",
 };
 
-export function BlockersList() {
+function getSeverity(staleHours: number | null): "high" | "medium" | "low" {
+  if (staleHours === null) return "low";
+  if (staleHours >= 72) return "high";
+  if (staleHours >= 24) return "medium";
+  return "low";
+}
+
+function formatAge(staleHours: number | null): string {
+  if (staleHours === null) return "—";
+  const days = Math.floor(staleHours / 24);
+  const hours = staleHours % 24;
+  if (days > 0) return `${days}d ${hours}h`;
+  return `${hours}h`;
+}
+
+interface BlockersListProps {
+  blockers: BlockedItemWithStaleness[];
+}
+
+export function BlockersList({ blockers }: BlockersListProps) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-0 pt-2">
@@ -63,29 +48,46 @@ export function BlockersList() {
         </Button>
       </CardHeader>
       <CardContent className="px-0 pb-0">
-        {blockers.map((b, idx) => (
-          <div
-            key={b.id}
-            className={`flex items-center gap-3 px-5 py-3 ${idx < blockers.length - 1 ? "border-b" : ""}`}
-          >
-            <span className={`size-2 shrink-0 rounded-full ${severityColor[b.severity]}`} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{b.title}</p>
-              <div className="mt-0.5 flex items-center gap-2">
-                <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                  {b.source === "linear" ? "Linear" : "GitHub"}
-                </Badge>
-                <span className="font-mono text-xs text-muted-foreground">{b.id}</span>
-                <span className="text-xs text-muted-foreground">·</span>
-                <span className="text-xs text-muted-foreground">{b.owner}</span>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-              <Clock className="size-3" />
-              {b.age}
-            </div>
+        {blockers.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-5 py-10 text-center">
+            <CheckCircle className="size-8 text-primary" />
+            <p className="mt-3 text-sm font-medium">{i.dashboard.blockersEmptyTitle}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{i.dashboard.blockersEmptySubtitle}</p>
           </div>
-        ))}
+        ) : (
+          blockers.map((b, idx) => {
+            const severity = getSeverity(b.stale_hours);
+            return (
+              <div
+                key={b.id}
+                className={`flex items-center gap-3 px-5 py-3 ${idx < blockers.length - 1 ? "border-b" : ""}`}
+              >
+                <span className={`size-2 shrink-0 rounded-full ${severityColor[severity]}`} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{b.title}</p>
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                      {b.source === "linear" ? "Linear" : "GitHub"}
+                    </Badge>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {b.identifier ?? b.source_id}
+                    </span>
+                    {b.owner_name && (
+                      <>
+                        <span className="text-xs text-muted-foreground">·</span>
+                        <span className="text-xs text-muted-foreground">{b.owner_name}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                  <Clock className="size-3" />
+                  {formatAge(b.stale_hours)}
+                </div>
+              </div>
+            );
+          })
+        )}
       </CardContent>
     </Card>
   );
