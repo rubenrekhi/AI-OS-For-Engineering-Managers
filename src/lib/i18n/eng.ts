@@ -177,6 +177,28 @@ const eng = {
   summary: {
     title: "Weekly Reports",
     generate: "Generate Summary",
+    copy: "Copy",
+    export: "Export",
+    sendToSlack: "Send to Slack",
+    whatShipped: "What Shipped",
+    whatsBlocked: "What's Blocked",
+    keyRisks: "Key Risks",
+    nextPriorities: "Next Priorities",
+    deliverySchedule: "Delivery Schedule",
+    dayOfWeek: "DAY OF WEEK",
+    time: "TIME",
+    deliveryChannel: "DELIVERY CHANNEL",
+    slackDm: "Slack DM",
+    email: "Email",
+    saveSchedule: "Save Schedule",
+    onDemand: "On-Demand",
+    onDemandDescription:
+      "Generate a report right now covering the current week's activity.",
+    generateNow: "Generate Now",
+    generating: "Generating…",
+    lastGenerated: "Last generated",
+    reportHistory: "Report History",
+    view: "View",
   },
 } as const;
 
