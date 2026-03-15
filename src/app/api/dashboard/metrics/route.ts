@@ -1,25 +1,24 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { getDashboardMetrics } from '@/repositories/metrics';
 
 export async function GET() {
-  const { data, error } = await supabase
-    .from('dashboard_metrics')
-    .select('*')
-    .single();
+  try {
+    const data = await getDashboardMetrics();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    const prsPercentageChange = data.prs_merged_last_week === 0
+      ? null
+      : Math.round(((data.prs_merged_this_week - data.prs_merged_last_week) / data.prs_merged_last_week) * 100);
 
-  const prsPercentageChange = data.prs_merged_last_week === 0
-    ? null
-    : Math.round(((data.prs_merged_this_week - data.prs_merged_last_week) / data.prs_merged_last_week) * 100);
+    const ticketsPercentageChange = data.tickets_completed_last_week === 0
+      ? null
+      : Math.round(((data.tickets_completed_this_week - data.tickets_completed_last_week) / data.tickets_completed_last_week) * 100);
 
-  const ticketsPercentageChange = data.tickets_completed_last_week === 0
-    ? null
-    : Math.round(((data.tickets_completed_this_week - data.tickets_completed_last_week) / data.tickets_completed_last_week) * 100);
-
-  return NextResponse.json({
-    ...data,
-    prs_percentage_change: prsPercentageChange,
-    tickets_percentage_change: ticketsPercentageChange,
-  });
+    return NextResponse.json({
+      ...data,
+      prs_percentage_change: prsPercentageChange,
+      tickets_percentage_change: ticketsPercentageChange,
+    });
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: 500 });
+  }
 }

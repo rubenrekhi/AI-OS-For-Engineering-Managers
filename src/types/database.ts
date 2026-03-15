@@ -49,7 +49,6 @@ export interface BlockedItem {
   source_url: string;
   blocked_reason: 'blocked_status' | 'stale_review' | 'low_activity' | null;
   last_activity_at: string | null;
-  stale_hours: number | null;
   synced_at: string;
 }
 

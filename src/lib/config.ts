@@ -1,22 +1,4 @@
-import { supabase } from './supabase';
-import type { Engineer, TeamConfig } from '@/types/database';
+// Static app configuration and constants.
+// For DB-backed team data, use @/repositories/team instead.
 
-export async function getTeamConfig(): Promise<TeamConfig> {
-  const { data, error } = await supabase
-    .from('team_config')
-    .select('*')
-    .single();
-
-  if (error) throw new Error(`Failed to load team config: ${error.message}`);
-  return data;
-}
-
-export async function getEngineers(): Promise<Engineer[]> {
-  const { data, error } = await supabase
-    .from('engineers')
-    .select('*')
-    .eq('is_active', true);
-
-  if (error) throw new Error(`Failed to load engineers: ${error.message}`);
-  return data;
-}
+export const APP_NAME = "Sevino";
