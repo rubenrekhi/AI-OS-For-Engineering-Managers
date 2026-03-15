@@ -31,8 +31,10 @@ export async function GET() {
   // 5. Linear issues
   const linearIssues = await executeTool("LINEAR_LIST_LINEAR_ISSUES", { team_id: config.linear_team_id }, entityId);
 
-  // 6. Linear cycles
-  const linearCycles = await executeTool("LINEAR_GET_CYCLES_BY_TEAM_ID", { team_id: config.linear_team_id }, entityId);
+  // 6. Linear cycles via GraphQL (LINEAR_GET_CYCLES_BY_TEAM_ID omits startsAt and issues)
+  const linearCycles = await executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
+    query: `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } }, startsAt: { gt: "${new Date().toISOString()}" } }) { nodes { name startsAt endsAt issues { nodes { id estimate } } } } }`,
+  }, entityId);
 
   // 7. Slack search — date-filtered, team channels only (no DMs)
   const slackMessages = await executeTool("SLACK_SEARCH_MESSAGES", {

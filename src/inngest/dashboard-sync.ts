@@ -6,7 +6,7 @@ import { replaceBlockedItems } from "@/repositories/blockers";
 import { upsertTeamActivity } from "@/repositories/activity";
 import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/services/blockers";
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
-import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity } from "@/services/dashboard";
+import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, computeUpcomingCycleMetrics } from "@/services/dashboard";
 
 // Composio LINEAR_LIST_LINEAR_ISSUES returns state as { name } only — match terminal states by name
 const TERMINAL_STATE_NAMES = /^(done|completed?|cancelled?|duplicate)$/i;
@@ -22,8 +22,8 @@ export const dashboardSync = inngest.createFunction(
       const engineers = await getEngineers();
       const entityId = config.composio_connection_id!;
 
-      // GitHub PRs (all repos) + Linear issues + Linear states — all independent, run in parallel
-      const [prsByRepo, linearIssuesRaw, linearStatesRaw] = await Promise.all([
+      // GitHub PRs (all repos) + Linear issues + Linear states + cycles — all independent, run in parallel
+      const [prsByRepo, linearIssuesRaw, linearStatesRaw, linearCyclesRaw] = await Promise.all([
         Promise.all(
           config.github_repos.map((repo) =>
             executeTool("GITHUB_LIST_PULL_REQUESTS", {
@@ -39,6 +39,10 @@ export const dashboardSync = inngest.createFunction(
           .then((r) => (r as { data?: { issues?: unknown[] } }).data?.issues ?? []),
         executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId)
           .then((r) => (r as { data?: { states?: unknown[] } }).data?.states ?? []),
+        // LINEAR_GET_CYCLES_BY_TEAM_ID omits startsAt and issues — use GraphQL instead
+        executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
+          query: `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } }, startsAt: { gt: "${new Date().toISOString()}" } }) { nodes { name startsAt endsAt issues { nodes { id estimate } } } } }`,
+        }, entityId),
       ]);
 
       // Open PRs with their repo tracked — needed for reviews fetch
@@ -71,7 +75,7 @@ export const dashboardSync = inngest.createFunction(
 
       const allPRs = prsByRepo.flatMap(({ prs }) => prs);
 
-      return { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, openPRsWithRepo, reviews, slackMessagesRaw };
+      return { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo, reviews, slackMessagesRaw };
     });
 
     // Step 2: Detect + Validate + Summarize — find blockers, filter, dedup, then AI-describe
@@ -103,7 +107,7 @@ export const dashboardSync = inngest.createFunction(
 
     // Step 3: Aggregate + Write — pure TypeScript + Supabase, no external calls
     await step.run("aggregate-and-write", async () => {
-      const { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, openPRsWithRepo } = data;
+      const { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo } = data;
 
       const prMetrics = aggregatePRCounts([allPRs as never[]]);
       const ticketMetrics = aggregateTicketCounts(linearIssuesRaw as never[], linearStatesRaw as never[]);
@@ -123,6 +127,7 @@ export const dashboardSync = inngest.createFunction(
           pr_trend: prTrend,
           ticket_trend: ticketTrend,
           blocked_count: blockers.length,
+          ...computeUpcomingCycleMetrics(linearCyclesRaw),
         }),
         replaceBlockedItems(blockers),
         upsertTeamActivity(activity),

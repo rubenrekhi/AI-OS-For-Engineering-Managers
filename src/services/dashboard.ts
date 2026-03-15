@@ -27,6 +27,39 @@ function getLastWeekBounds(): { start: Date; end: Date } {
 
 // --- Exports ---
 
+interface RawCycle {
+  startsAt?: string;
+  endsAt?: string;
+  issues?: { nodes?: { estimate?: number | null }[] };
+}
+
+// Returns ticket count and total story points for the next upcoming Linear cycle (startsAt > now).
+// Expects the response from LINEAR_RUN_QUERY_OR_MUTATION with GraphQL shape:
+//   data.data.cycles.nodes[]
+// If no upcoming cycle exists, returns zeros.
+export function computeUpcomingCycleMetrics(cyclesRaw: unknown): {
+  upcoming_tickets_count: number;
+  upcoming_story_points: number;
+} {
+  const nodes =
+    (cyclesRaw as { data?: { data?: { cycles?: { nodes?: RawCycle[] } } } })
+      ?.data?.data?.cycles?.nodes ?? [];
+
+  // Already filtered to startsAt > now by the GraphQL query, but sort to get the nearest one first
+  const sorted = [...nodes].sort(
+    (a, b) =>
+      new Date(a.startsAt ?? 0).getTime() - new Date(b.startsAt ?? 0).getTime(),
+  );
+
+  if (sorted.length === 0) return { upcoming_tickets_count: 0, upcoming_story_points: 0 };
+
+  const issues = sorted[0].issues?.nodes ?? [];
+  return {
+    upcoming_tickets_count: issues.length,
+    upcoming_story_points: issues.reduce((sum, i) => sum + (i.estimate ?? 0), 0),
+  };
+}
+
 interface RawPR {
   state: string;
   merged_at: string | null;
