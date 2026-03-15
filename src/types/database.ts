@@ -40,7 +40,7 @@ export interface DashboardMetrics {
 
 export interface BlockedItem {
   id: string;
-  source: 'linear' | 'github';
+  source: 'linear' | 'github' | 'slack';
   source_id: string;
   title: string;
   identifier: string | null;
@@ -49,6 +49,8 @@ export interface BlockedItem {
   source_url: string;
   blocked_reason: 'blocked_status' | 'stale_review' | 'low_activity' | null;
   last_activity_at: string | null;
+  slack_context: string | null;
+  description: string | null;
   synced_at: string;
 }
 
