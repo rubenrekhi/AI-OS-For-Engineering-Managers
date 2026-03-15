@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { getBlockedItems } from '@/repositories/blockers';
 
 export async function GET() {
-  const { data, error } = await supabase
-    .from('blocked_items')
-    .select('*')
-    .order('stale_hours', { ascending: false });
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data);
+  try {
+    const data = await getBlockedItems();
+    return NextResponse.json(data);
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: 500 });
+  }
 }
