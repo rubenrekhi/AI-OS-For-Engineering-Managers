@@ -83,14 +83,14 @@ export interface WeeklyReportData {
   nextPriorities: Priority[];
 }
 
-interface ShippedItem {
+export interface ShippedItem {
   title: string;
   owner: string;
   sourceUrl: string;
   type: 'pr' | 'ticket';
 }
 
-interface BlockedSummaryItem {
+export interface BlockedSummaryItem {
   title: string;
   owner: string;
   reason: string;
@@ -98,13 +98,13 @@ interface BlockedSummaryItem {
   staleHours?: number;
 }
 
-interface Risk {
+export interface Risk {
   description: string;
   evidence: string;
   severity: 'high' | 'medium' | 'low';
 }
 
-interface Priority {
+export interface Priority {
   title: string;
   rationale: string;
   sourceUrl?: string;
