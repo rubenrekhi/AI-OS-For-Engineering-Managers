@@ -70,7 +70,20 @@ export function BlockersList({ blockers }: BlockersListProps) {
               >
                 <span className={`mt-1.5 size-2 shrink-0 rounded-full ${severityColor[severity]}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{b.title}</p>
+                  <p className="truncate text-sm font-medium">
+                    {b.source_url ? (
+                      <a
+                        href={b.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-primary hover:underline"
+                      >
+                        {b.ai_title ?? b.title}
+                      </a>
+                    ) : (
+                      b.ai_title ?? b.title
+                    )}
+                  </p>
                   {b.description && (
                     <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{b.description}</p>
                   )}
@@ -100,6 +113,7 @@ export function BlockersList({ blockers }: BlockersListProps) {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-muted-foreground transition-colors hover:text-primary"
+                      aria-label="Open source"
                     >
                       <ExternalLink className="size-3.5" />
                     </a>
