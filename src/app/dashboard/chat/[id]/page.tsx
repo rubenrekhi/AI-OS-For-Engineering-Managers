@@ -78,27 +78,27 @@ export default function ChatSessionPage({
 
   if (loading) {
     return (
-      <>
+      <div className="absolute inset-0 flex flex-col">
         <DashboardHeader title={i.brand.agentName} />
         <div className="flex flex-1 items-center justify-center">
           <p className="text-sm text-muted-foreground">Loading...</p>
         </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="absolute inset-0 flex flex-col">
       <DashboardHeader
         title={i.brand.agentName}
         actions={
-          <Link href="/dashboard/chat" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href="/dashboard/chat" className={buttonVariants({ size: "sm" })}>
             <Plus className="size-4" />
             {i.chat.newChat}
           </Link>
         }
       />
       <ChatView sessionId={id} initialMessages={initialMessages} />
-    </>
+    </div>
   );
 }
