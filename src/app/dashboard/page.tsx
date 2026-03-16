@@ -122,7 +122,7 @@ export default async function DashboardPage() {
         subtitle={subtitle}
         actions={<SyncButton />}
       />
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="p-6">
         <div className="grid grid-cols-4 gap-4">
           {stats.map((stat) => (
             <StatCard key={stat.label} {...stat} />

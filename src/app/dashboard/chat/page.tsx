@@ -12,7 +12,7 @@ const i = t();
 
 function NewChatButton() {
   return (
-    <Link href="/dashboard/chat" className={buttonVariants({ variant: "outline", size: "sm" })}>
+    <Link href="/dashboard/chat" className={buttonVariants({ size: "sm" })}>
       <Plus className="size-4" />
       {i.chat.newChat}
     </Link>
@@ -29,12 +29,12 @@ export default function ChatPage() {
   }, []);
 
   return (
-    <>
+    <div className="absolute inset-0 flex flex-col">
       <DashboardHeader
         title={i.brand.agentName}
         actions={sessionId ? <NewChatButton /> : undefined}
       />
       <ChatView sessionId={sessionId} onSessionCreated={handleSessionCreated} />
-    </>
+    </div>
   );
 }
