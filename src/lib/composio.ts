@@ -64,6 +64,21 @@ type DirectToolParams = {
     repo: string;
     pull_number: number; // snake_case — verified from Composio docs
   }; // requested_reviewers available via GITHUB_GET_A_PULL_REQUEST response instead
+  GITHUB_LIST_COMMITS: {
+    owner: string;
+    repo: string;
+    since?: string; // ISO 8601 — only commits after this date
+  };
+  GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST: {
+    owner: string;
+    repo: string;
+    pull_number: number;
+  };
+  GITHUB_LIST_ISSUE_COMMENTS: {
+    owner: string;
+    repo: string;
+    issue_number: number; // PRs are issues in GitHub — pass the PR number here
+  };
   LINEAR_GET_ALL_LINEAR_TEAMS: Record<string, never>;
   LINEAR_LIST_LINEAR_STATES: { team_id: string }; // snake_case — verified from Composio docs
   LINEAR_RUN_QUERY_OR_MUTATION: { query: string }; // raw GraphQL — used when REST tools lack needed fields
