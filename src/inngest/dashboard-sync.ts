@@ -30,6 +30,8 @@ export const dashboardSync = inngest.createFunction(
               owner: config.github_org,
               repo,
               state: "all",
+              per_page: 100,
+              sort: "updated",
             }, entityId).then(
               (r) => ({ repo, prs: (r as { data?: { pull_requests?: unknown[] } }).data?.pull_requests ?? [] })
             )
