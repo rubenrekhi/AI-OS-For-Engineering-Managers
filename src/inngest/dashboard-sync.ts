@@ -8,7 +8,7 @@ import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
 import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, computeUpcomingCycleMetrics } from "@/services/dashboard";
 
-// Composio LINEAR_LIST_LINEAR_ISSUES returns state as { name } only — match terminal states by name
+// Issues in these states are considered resolved — used to filter terminal issues and relation targets.
 const TERMINAL_STATE_NAMES = /^(done|completed?|cancelled?|duplicate)$/i;
 
 export const dashboardSync = inngest.createFunction(
@@ -16,13 +16,13 @@ export const dashboardSync = inngest.createFunction(
   [{ cron: "*/15 * * * *" }, { event: "dashboard/sync" }],
   async ({ step }) => {
 
-    // Step 1: Gather — all external API calls, parallel where possible
+    // Step 1: Fetch all external data — parallel where possible
     const data = await step.run("gather-external-data", async () => {
       const config = await getTeamConfig();
       const engineers = await getEngineers();
       const entityId = config.composio_connection_id!;
 
-      // GitHub PRs (all repos) + Linear issues + Linear states + cycles — all independent, run in parallel
+      // GitHub PRs (all repos), Linear issues (GraphQL for relations), states, and upcoming cycles — all independent
       const [prsByRepo, linearIssuesRaw, linearStatesRaw, linearCyclesRaw] = await Promise.all([
         Promise.all(
           config.github_repos.map((repo) =>
@@ -35,8 +35,10 @@ export const dashboardSync = inngest.createFunction(
             )
           )
         ),
-        executeTool("LINEAR_LIST_LINEAR_ISSUES", { team_id: config.linear_team_id }, entityId)
-          .then((r) => (r as { data?: { issues?: unknown[] } }).data?.issues ?? []),
+        executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
+          query: `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
+        }, entityId)
+          .then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
         executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId)
           .then((r) => (r as { data?: { states?: unknown[] } }).data?.states ?? []),
         // LINEAR_GET_CYCLES_BY_TEAM_ID omits startsAt and issues — use GraphQL instead
@@ -45,15 +47,15 @@ export const dashboardSync = inngest.createFunction(
         }, entityId),
       ]);
 
-      // Open PRs with their repo tracked — needed for reviews fetch
+      // Filter to open PRs with repo attached — needed for per-PR review fetches
       const openPRsWithRepo = prsByRepo.flatMap(({ repo, prs }) =>
         (prs as { state: string; number: number }[])
           .filter((pr) => pr.state === "open")
           .map((pr) => ({ ...pr, _repo: repo }))
       );
 
-      // Reviews depend on open PR list — fetch after
-      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+      // 48h lookback (not 24h) — server runs UTC, so a 24h window misses messages from "yesterday" in EST
+      const yesterday = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().split("T")[0];
       const [reviews, slackMessagesRaw] = await Promise.all([
         Promise.all(
           openPRsWithRepo.map((pr) =>
@@ -78,7 +80,7 @@ export const dashboardSync = inngest.createFunction(
       return { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo, reviews, slackMessagesRaw };
     });
 
-    // Step 2: Detect + Validate + Summarize — find blockers, filter, dedup, then AI-describe
+    // Step 2: Detect blockers, filter false positives, deduplicate, then AI-summarize
     const blockers = await step.run("detect-and-validate-blockers", async () => {
       const { config, engineers, openPRsWithRepo, reviews, linearIssuesRaw, linearStatesRaw, slackMessagesRaw } = data;
 
@@ -94,18 +96,18 @@ export const dashboardSync = inngest.createFunction(
         ...detectBlockedFromSlack(slackMessagesRaw, engineers),
       ];
 
-      // Pass candidates through Claude to filter false positives from free-text sources
       const validated = await validateBlockersWithAI(candidates);
-      // Regex deduplication: merge Slack entries that explicitly mention a ticket/PR identifier
+      // Regex dedup: merge Slack entries that mention a ticket/PR identifier
       const deduped = deduplicateBlockers(validated);
-      // Semantic deduplication: merge remaining Slack entries that describe the same blocker
-      // without explicitly referencing the identifier
-      const deduped2 = await semanticDeduplicateBlockers(deduped);
-      // AI summarization: generate a plain-English description for each final blocker
+      // Semantic dedup: catch identifier-free matches and drop resolved/bot-command messages
+      const resolvedIssues = (linearIssuesRaw as { identifier: string; title: string; state?: { name: string } }[])
+        .filter((i) => TERMINAL_STATE_NAMES.test(i.state?.name ?? ""))
+        .map((i) => ({ identifier: i.identifier, title: i.title }));
+      const deduped2 = await semanticDeduplicateBlockers(deduped, resolvedIssues);
       return summarizeBlockers(deduped2, rawDescriptions);
     });
 
-    // Step 3: Aggregate + Write — pure TypeScript + Supabase, no external calls
+    // Step 3: Aggregate metrics and write to Supabase — no external calls
     await step.run("aggregate-and-write", async () => {
       const { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo } = data;
 
@@ -114,7 +116,7 @@ export const dashboardSync = inngest.createFunction(
       const prTrend = computeTrend(prMetrics.prs_merged_this_week, prMetrics.prs_merged_last_week);
       const ticketTrend = computeTrend(ticketMetrics.tickets_completed_this_week, ticketMetrics.tickets_completed_last_week);
 
-      // Filter to open issues only — match terminal states by name since Composio omits type field
+      // Filter to open (non-terminal) issues for activity tracking
       const openIssues = (linearIssuesRaw as { state?: { name: string } }[])
         .filter((i) => !TERMINAL_STATE_NAMES.test(i.state?.name ?? ""));
 

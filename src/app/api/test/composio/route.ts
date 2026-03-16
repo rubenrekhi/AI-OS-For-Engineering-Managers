@@ -28,8 +28,10 @@ export async function GET() {
   // 4. Linear states
   const linearStates = await executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId);
 
-  // 5. Linear issues
-  const linearIssues = await executeTool("LINEAR_LIST_LINEAR_ISSUES", { team_id: config.linear_team_id }, entityId);
+  // 5. Linear issues (via GraphQL — LINEAR_LIST_LINEAR_ISSUES omits relations)
+  const linearIssues = await executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
+    query: `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
+  }, entityId);
 
   // 6. Linear cycles via GraphQL (LINEAR_GET_CYCLES_BY_TEAM_ID omits startsAt and issues)
   const linearCycles = await executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
@@ -51,7 +53,7 @@ export async function GET() {
     },
     LINEAR_GET_ALL_LINEAR_TEAMS: raw(allTeams),
     LINEAR_LIST_LINEAR_STATES: raw(linearStates),
-    LINEAR_LIST_LINEAR_ISSUES: raw(linearIssues),
+    LINEAR_ISSUES_GRAPHQL: raw(linearIssues),
     LINEAR_GET_CYCLES_BY_TEAM_ID: raw(linearCycles),
     SLACK_SEARCH_MESSAGES: {
       query_used: `blocked OR risk after:${yesterday}`,

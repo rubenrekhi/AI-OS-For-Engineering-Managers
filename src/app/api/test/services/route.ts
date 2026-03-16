@@ -13,12 +13,14 @@ export async function GET() {
   // Fetch raw data
   const [prsRaw, linearIssuesRaw, linearStatesRaw] = await Promise.all([
     executeTool("GITHUB_LIST_PULL_REQUESTS", { owner: config.github_org, repo, state: "all" }, entityId),
-    executeTool("LINEAR_LIST_LINEAR_ISSUES", { team_id: config.linear_team_id }, entityId),
+    executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
+      query: `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
+    }, entityId),
     executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId),
   ]);
 
   const allPRs = (prsRaw as { data?: { pull_requests?: never[] } }).data?.pull_requests ?? [];
-  const issues = (linearIssuesRaw as { data?: { issues?: never[] } }).data?.issues ?? [];
+  const issues = (linearIssuesRaw as { data?: { data?: { issues?: { nodes?: never[] } } } }).data?.data?.issues?.nodes ?? [];
   const linearStates = (linearStatesRaw as { data?: { states?: never[] } }).data?.states ?? [];
 
   const openPRs = allPRs.filter((pr: { state: string }) => pr.state === "open");
