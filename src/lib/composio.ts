@@ -6,12 +6,13 @@ const composio = new Composio({
   provider: new VercelProvider(),
 });
 
-// 29 curated tools exposed to Claude in agent mode (~10 per platform).
-// Declared before getChatTools() — const is not hoisted.
+// Tools available to Claude in agent mode (chatbot). Claude decides which to call based on the
+// user's question — no direct invocation needed. Keep this list focused: more tools = more input
+// tokens per request, which counts against rate limits.
 const CURATED_TOOL_SLUGS = [
-  // Linear (10)
+  // Linear
   "LINEAR_LIST_LINEAR_ISSUES",
-  "LINEAR_GET_LINEAR_ISSUE", // also used to fetch blocked issue comments (LINEAR_LIST_LINEAR_COMMENTS does not exist)
+  "LINEAR_GET_LINEAR_ISSUE",
   "LINEAR_LIST_LINEAR_STATES",
   "LINEAR_GET_ALL_LINEAR_TEAMS",
   "LINEAR_LIST_LINEAR_USERS",
@@ -19,8 +20,10 @@ const CURATED_TOOL_SLUGS = [
   "LINEAR_GET_CURRENT_USER",
   "LINEAR_LIST_LINEAR_PROJECTS",
   "LINEAR_RUN_QUERY_OR_MUTATION",
-  "LINEAR_LIST_LINEAR_COMMENTS", // keep for agent mode — Claude can try it; only direct mode drops it
-  // GitHub (9) — GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST does not exist; use GITHUB_GET_A_PULL_REQUEST.requested_reviewers instead
+  "LINEAR_LIST_LINEAR_COMMENTS",
+  // GitHub
+  // Note: GITHUB_LIST_REVIEW_REQUESTS_FOR_A_PULL_REQUEST does not exist in Composio.
+  // Use GITHUB_GET_A_PULL_REQUEST and read requested_reviewers[] from the response instead.
   "GITHUB_LIST_PULL_REQUESTS",
   "GITHUB_GET_A_PULL_REQUEST",
   "GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST",
@@ -30,7 +33,7 @@ const CURATED_TOOL_SLUGS = [
   "GITHUB_CHECK_IF_A_PULL_REQUEST_HAS_BEEN_MERGED",
   "GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST",
   "GITHUB_LIST_COMMITS_ON_A_PULL_REQUEST",
-  // Slack (10)
+  // Slack
   "SLACK_SEARCH_MESSAGES",
   "SLACK_FETCH_CONVERSATION_HISTORY",
   "SLACK_FETCH_MESSAGE_THREAD_FROM_A_CONVERSATION",
@@ -63,7 +66,6 @@ type DirectToolParams = {
   }; // requested_reviewers available via GITHUB_GET_A_PULL_REQUEST response instead
   LINEAR_GET_ALL_LINEAR_TEAMS: Record<string, never>;
   LINEAR_LIST_LINEAR_STATES: { team_id: string }; // snake_case — verified from Composio docs
-  LINEAR_LIST_LINEAR_ISSUES: { team_id: string; filter?: Record<string, unknown> }; // snake_case
   LINEAR_RUN_QUERY_OR_MUTATION: { query: string }; // raw GraphQL — used when REST tools lack needed fields
   LINEAR_GET_LINEAR_ISSUE: { issue_id: string }; // used to fetch blocked issue comments
   // LINEAR_LIST_LINEAR_COMMENTS does not exist in Composio — use LINEAR_GET_LINEAR_ISSUE instead

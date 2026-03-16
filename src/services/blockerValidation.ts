@@ -5,10 +5,10 @@ import type { BlockedItem } from "@/types/database";
 
 type BlockedRow = Omit<BlockedItem, "id" | "synced_at">;
 
-// Marks how a blocker was detected so validation and deduplication can treat
-// explicit signals (state, label) differently from free-text signals (description, slack).
+// Detection method tag — determines trust level in AI validation.
+// Explicit signals (relation, state, label, stale_pr) bypass AI validation; free-text ones don't.
 export type BlockedRowWithMeta = BlockedRow & {
-  _detectionMethod: "state" | "label" | "description" | "slack" | "stale_pr";
+  _detectionMethod: "relation" | "state" | "label" | "description" | "slack" | "stale_pr";
 };
 
 const ValidationSchema = z.object({
@@ -20,15 +20,15 @@ const ValidationSchema = z.object({
   ),
 });
 
-// Validates free-text blocker candidates with Claude to filter out false positives.
-// Explicit signals (state, label, stale PR) are trusted and pass through unvalidated.
-// Single batched Claude call regardless of candidate count — keeps latency low.
+// Runs Claude over free-text blocker candidates (description/slack) to filter false positives.
+// Explicit signals (relation, state, label, stale_pr) are trusted and skip AI entirely.
+// All candidates are evaluated in a single batched call to minimize latency.
 export async function validateBlockersWithAI(
   candidates: BlockedRowWithMeta[],
 ): Promise<BlockedRow[]> {
-  // Explicit signals — the user deliberately set this state/label, trust it
+  // Explicit signals — the user deliberately set this relation/state/label, trust it
   const trusted = candidates.filter(
-    (c) => c._detectionMethod === "state" || c._detectionMethod === "label" || c._detectionMethod === "stale_pr",
+    (c) => c._detectionMethod === "relation" || c._detectionMethod === "state" || c._detectionMethod === "label" || c._detectionMethod === "stale_pr",
   );
 
   // Free-text signals — descriptions and Slack messages can have false positives
@@ -68,15 +68,9 @@ Return a result for every source_id listed above.`,
   return [...trusted, ...validated].map(stripMeta);
 }
 
-// Deduplicates blocked items where a Slack message references a Linear ticket or GitHub PR
-// that's already in the list. Rather than discarding the Slack entry, its text is attached
-// as slack_context on the matched entry — preserving any additional insight from the thread.
-//
-// Matches on:
-//   - Linear ticket identifiers in Slack text (e.g. "SEV-16", "ENG-42")
-//   - GitHub PR numbers in Slack text (e.g. "#9", "PR #9", "PR #123")
-//
-// If multiple Slack messages match the same entry, contexts are joined with " | ".
+// Merges Slack entries that explicitly mention a Linear ticket or PR identifier (e.g. "SEV-16", "#9")
+// into the matching structured entry by attaching the Slack text as slack_context.
+// Unmatched Slack entries are kept as standalone blockers. Multiple matches join with " | ".
 export function deduplicateBlockers(blockers: BlockedRow[]): BlockedRow[] {
   const structured = blockers.filter(
     (b) => b.source === "linear" || b.source === "github",
@@ -119,64 +113,89 @@ export function deduplicateBlockers(blockers: BlockedRow[]): BlockedRow[] {
   return [...enriched, ...standaloneSlack];
 }
 
-// Second deduplication pass using Claude for semantic matching.
-// Handles cases where a Slack message describes the same blocker as a Linear/GitHub entry
-// without explicitly mentioning its identifier (e.g. "the chat UI issue is still blocked"
-// matching SEV-16 "Wire up Sevvy chat UI with backend").
-//
-// Only runs if there are unmatched Slack entries AND structured entries to compare against.
-// Single batched Claude call — one match decision per standalone Slack entry.
+interface ResolvedIssue {
+  identifier: string;
+  title: string;
+}
+
+const SemanticMatchSchema = z.object({
+  matches: z.array(
+    z.object({
+      slack_source_id: z.string(),
+      matched_structured_source_id: z.string().nullable(),
+      // true if the Slack message describes work that is already completed or is a bot command
+      is_resolved: z.boolean(),
+    }),
+  ),
+});
+
+// Second dedup pass using Claude to catch semantic matches — e.g. "the chat UI is blocked"
+// matching SEV-16 "Wire up chat UI with backend" when no identifier was mentioned.
+// Also drops Slack entries that describe completed work or are bot commands (not status updates).
+// Skipped if there are no standalone Slack entries. Single batched Claude call.
 export async function semanticDeduplicateBlockers(
   blockers: BlockedRow[],
+  resolvedIssues: ResolvedIssue[] = [],
 ): Promise<BlockedRow[]> {
   const structured = blockers.filter(
     (b) => b.source === "linear" || b.source === "github",
   );
   const standaloneSlack = blockers.filter((b) => b.source === "slack");
 
-  // Nothing to match
-  if (standaloneSlack.length === 0 || structured.length === 0) return blockers;
+  // Nothing to match or drop
+  if (standaloneSlack.length === 0) return blockers;
 
-  const structuredList = structured
-    .map((b, i) => `${i + 1}. [${b.source_id}] ${b.identifier ?? b.source}: "${b.title}"`)
-    .join("\n");
+  const structuredList = structured.length > 0
+    ? structured
+        .map((b, i) => `${i + 1}. [${b.source_id}] ${b.identifier ?? b.source}: "${b.title}"`)
+        .join("\n")
+    : "(none)";
+
+  const resolvedList = resolvedIssues.length > 0
+    ? resolvedIssues
+        .map((r) => `- ${r.identifier}: "${r.title}"`)
+        .join("\n")
+    : "(none)";
 
   const slackList = standaloneSlack
     .map((s, i) => `${String.fromCharCode(65 + i)}. [${s.source_id}] "${s.title}"`)
     .join("\n");
-
-  const SemanticMatchSchema = z.object({
-    matches: z.array(
-      z.object({
-        slack_source_id: z.string(),
-        matched_structured_source_id: z.string().nullable(),
-      }),
-    ),
-  });
 
   const { object } = await generateObject({
     model: claude,
     schema: SemanticMatchSchema,
     prompt: `You are deduplicating blocked items for an engineering team.
 
-Structured blockers (from Linear/GitHub):
+Active structured blockers (from Linear/GitHub):
 ${structuredList}
+
+Recently completed Linear issues (no longer blocked):
+${resolvedList}
 
 Slack messages that didn't match any structured blocker by identifier:
 ${slackList}
 
-For each Slack message, determine if it is clearly describing the same blocker as one of the structured entries above — even if it doesn't mention the ticket ID or PR number explicitly.
+For each Slack message:
+1. If it clearly describes the same active blocker as one of the structured entries, return its source_id in matched_structured_source_id.
+2. If it describes work that matches a recently completed issue (meaning the blocker is now resolved), set is_resolved: true.
+3. If it is a command or instruction to a bot (e.g. "@Linear create a ticket..."), set is_resolved: true — these are not blocker reports.
+4. Otherwise return matched_structured_source_id: null and is_resolved: false.
 
-Return the source_id of the matching structured entry, or null if it doesn't clearly match any.
-Only match when you are confident — prefer null over a weak match.`,
+Only match when confident. Prefer null over a weak match.`,
   });
 
   // Build mutable copy of structured entries
   const enriched: BlockedRow[] = structured.map((b) => ({ ...b }));
   const sourceIdToIndex = new Map(structured.map((b, i) => [b.source_id, i]));
   const mergedSlackIds = new Set<string>();
+  const droppedSlackIds = new Set<string>();
 
   for (const match of object.matches) {
+    if (match.is_resolved) {
+      droppedSlackIds.add(match.slack_source_id);
+      continue;
+    }
+
     if (!match.matched_structured_source_id) continue;
     const idx = sourceIdToIndex.get(match.matched_structured_source_id);
     if (idx === undefined) continue;
@@ -196,20 +215,16 @@ Only match when you are confident — prefer null over a weak match.`,
     mergedSlackIds.add(match.slack_source_id);
   }
 
-  // Keep Slack entries that weren't semantically matched
+  // Keep Slack entries that weren't matched or dropped
   const remainingSlack = standaloneSlack.filter(
-    (s) => !mergedSlackIds.has(s.source_id),
+    (s) => !mergedSlackIds.has(s.source_id) && !droppedSlackIds.has(s.source_id),
   );
 
   return [...enriched, ...remainingSlack];
 }
 
-// Generates a concise factual description for each blocked item using a single batched
-// Claude call. Synthesizes title, slack_context, blocked_reason, and staleness into
-// a plain-English sentence an Engineering Manager can read at a glance.
-//
-// rawDescriptions: Map<source_id, raw text> — caller passes Linear issue descriptions
-// and PR bodies so Claude has richer context where available.
+// Generates ai_title and description for each blocked item using a single batched Claude call.
+// rawDescriptions (Linear issue descriptions / PR bodies) are passed as additional context.
 export async function summarizeBlockers(
   blockers: BlockedRow[],
   rawDescriptions: Map<string, string> = new Map(),
