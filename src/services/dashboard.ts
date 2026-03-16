@@ -3,11 +3,8 @@ import { resolveEngineerByGithub, resolveEngineerByLinear } from "./engineers";
 
 export const ACTIVE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
 
-// --- Date helpers (no library needed) ---
-
 function getWeekBounds(date: Date): { start: Date; end: Date } {
   const d = new Date(date);
-  // Monday = 0 offset, Sunday = 6
   const day = d.getUTCDay(); // 0=Sun, 1=Mon ... 6=Sat
   const diffToMonday = (day === 0 ? -6 : 1 - day);
   const monday = new Date(d);
@@ -24,8 +21,6 @@ function getLastWeekBounds(): { start: Date; end: Date } {
   lastWeek.setUTCDate(lastWeek.getUTCDate() - 7);
   return getWeekBounds(lastWeek);
 }
-
-// --- Exports ---
 
 interface RawCycle {
   startsAt?: string;
@@ -69,8 +64,8 @@ interface RawPR {
 
 interface RawIssue {
   assignee?: { id: string; name?: string; email?: string };
-  state?: { name: string }; // Composio returns name only — no id or type
-  updatedAt?: string;       // completedAt not returned by Composio — updatedAt used as proxy
+  state?: { name: string }; // only name is returned — no id or type
+  updatedAt?: string;       // completedAt is not returned — updatedAt used as proxy
 }
 
 interface RawLinearState {
@@ -106,7 +101,7 @@ export function aggregatePRCounts(prsByRepo: RawPR[][]): {
 }
 
 // Counts Linear issues moved to a "completed" state this week vs last week.
-// linearStates param kept for API compatibility but unused — Composio returns state.name on issues directly
+// _linearStates is unused — state.name on each issue is used directly for matching.
 export function aggregateTicketCounts(
   issues: RawIssue[],
   _linearStates: RawLinearState[],
@@ -114,8 +109,6 @@ export function aggregateTicketCounts(
   tickets_completed_this_week: number;
   tickets_completed_last_week: number;
 } {
-  // Composio LINEAR_LIST_LINEAR_ISSUES returns state as { name } only — no id or type.
-  // Match by state name directly.
   const thisWeek = getWeekBounds(new Date());
   const lastWeek = getLastWeekBounds();
 
