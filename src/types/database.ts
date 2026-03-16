@@ -52,6 +52,7 @@ export interface BlockedItem {
   blocked_reason: 'blocked_status' | 'stale_review' | 'low_activity' | null;
   last_activity_at: string | null;
   slack_context: string | null;
+  ai_title: string | null;
   description: string | null;
   synced_at: string;
 }

@@ -91,6 +91,7 @@ export function detectStalePRs(
         blocked_reason: "stale_review",
         last_activity_at: new Date(lastActivityAt).toISOString(),
         slack_context: null,
+        ai_title: null,
         description: null,
         _detectionMethod: "stale_pr",
       });
@@ -136,6 +137,7 @@ export function detectBlockedTickets(
       blocked_reason: "blocked_status" as const,
       last_activity_at: issue.updatedAt,
       slack_context: null,
+      ai_title: null,
       description: null,
       // Tag with the highest-confidence signal so validation can trust state/label
       _detectionMethod: isStateBlocked ? "state" : isLabelBlocked ? "label" : "description",
@@ -177,6 +179,7 @@ export function detectBlockedFromSlack(
         blocked_reason: "blocked_status" as const,
         last_activity_at: new Date(parseFloat(msg.ts) * 1000).toISOString(),
         slack_context: null,
+        ai_title: null,
         description: null,
         _detectionMethod: "slack" as const,
       };
