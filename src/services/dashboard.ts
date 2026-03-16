@@ -1,26 +1,8 @@
 import type { DashboardMetrics, Engineer, TeamActivity } from "@/types/database";
 import { resolveEngineerByGithub, resolveEngineerByLinear } from "./engineers";
+import { getWeekBounds, getLastWeekBounds } from "@/utils/dates";
 
 export const ACTIVE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
-
-function getWeekBounds(date: Date): { start: Date; end: Date } {
-  const d = new Date(date);
-  const day = d.getUTCDay(); // 0=Sun, 1=Mon ... 6=Sat
-  const diffToMonday = (day === 0 ? -6 : 1 - day);
-  const monday = new Date(d);
-  monday.setUTCDate(d.getUTCDate() + diffToMonday);
-  monday.setUTCHours(0, 0, 0, 0);
-  const sunday = new Date(monday);
-  sunday.setUTCDate(monday.getUTCDate() + 6);
-  sunday.setUTCHours(23, 59, 59, 999);
-  return { start: monday, end: sunday };
-}
-
-function getLastWeekBounds(): { start: Date; end: Date } {
-  const lastWeek = new Date();
-  lastWeek.setUTCDate(lastWeek.getUTCDate() - 7);
-  return getWeekBounds(lastWeek);
-}
 
 interface RawCycle {
   startsAt?: string;
