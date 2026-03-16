@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { UIMessage } from "ai";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ type Part = UIMessage["parts"][number];
 
 interface ThinkingPanelProps {
   parts: Part[];
+  isStreaming?: boolean;
 }
 
 function isToolPart(
@@ -27,18 +28,26 @@ function isReasoningPart(
   return part.type === "reasoning";
 }
 
-export function ThinkingPanel({ parts }: ThinkingPanelProps) {
-  const [expanded, setExpanded] = useState(false);
+export function ThinkingPanel({ parts, isStreaming }: ThinkingPanelProps) {
+  const [manualToggle, setManualToggle] = useState<boolean | null>(null);
 
   const toolParts = parts.filter(isToolPart);
   const reasoningParts = parts.filter(isReasoningPart);
+
+  // Auto-expand when streaming and tool calls arrive, unless user manually toggled
+  const expanded = manualToggle ?? (isStreaming === true && toolParts.length > 0);
+
+  // Reset manual toggle when streaming ends so next message starts fresh
+  useEffect(() => {
+    if (!isStreaming) setManualToggle(null);
+  }, [isStreaming]);
 
   if (toolParts.length === 0 && reasoningParts.length === 0) return null;
 
   return (
     <div className="mb-2">
       <button
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => setManualToggle(!expanded)}
         className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted/50"
       >
         <ChevronRight

@@ -48,7 +48,9 @@ function AssistantMessage({
   return (
     <div className="flex justify-start">
       <div className="max-w-[80%] text-sm">
-        {nonTextParts.length > 0 && <ThinkingPanel parts={nonTextParts} />}
+        {nonTextParts.length > 0 && (
+          <ThinkingPanel parts={nonTextParts} isStreaming={isStreaming} />
+        )}
 
         {isStreaming && !hasStartedText && (
           <Loader2 className="mt-1 size-4 animate-spin text-muted-foreground" />
