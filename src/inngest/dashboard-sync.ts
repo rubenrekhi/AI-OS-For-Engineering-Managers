@@ -12,7 +12,7 @@ import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivi
 const TERMINAL_STATE_NAMES = /^(done|completed?|cancelled?|duplicate)$/i;
 
 export const dashboardSync = inngest.createFunction(
-  { id: "dashboard-sync" },
+  { id: "dashboard-sync", concurrency: { limit: 1 } },
   [{ cron: "*/15 * * * *" }, { event: "dashboard/sync" }],
   async ({ step }) => {
 
