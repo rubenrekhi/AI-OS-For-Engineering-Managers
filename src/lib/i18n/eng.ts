@@ -140,6 +140,28 @@ const eng = {
     engineers: "engineers",
   },
 
+  memberCard: {
+    lastActive: "Last active",
+    codeCapacity: "Code capacity",
+    reviewCapacity: "Review capacity",
+    activeWork: "Active work",
+    activityThisWeek: "Activity this week",
+    statusSummary: "Status summary",
+    prepOneOnOne: "Prep 1:1",
+    flagRisks: "Flag risks",
+    statusSummaryPrompt: (name: string) =>
+      `Give me a summary of ${name}'s current status — open work, blockers, and anything I should be aware of.`,
+    prepOneOnOnePrompt: (name: string) =>
+      `Help me prepare for a 1:1 with ${name}. Summarize their current workload, any blockers, and talking points.`,
+    flagRisksPrompt: (name: string) =>
+      `What should I know about ${name} this week? Flag any risks, stale PRs, or capacity concerns.`,
+    mon: "Mon",
+    tue: "Tue",
+    wed: "Wed",
+    thu: "Thu",
+    fri: "Fri",
+  },
+
   profile: {
     title: "Profile",
     subtitle: "Personal information and identity",

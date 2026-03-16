@@ -42,6 +42,7 @@ export default async function DashboardPage() {
   let blockers: BlockedItemWithStaleness[] = [];
   let activity: TeamActivityType[] = [];
   let subtitle = getCurrentWeekRange();
+  let teamName = "Team";
 
   try {
     const [rawMetrics, b, config, a] = await Promise.all([
@@ -54,7 +55,8 @@ export default async function DashboardPage() {
     metrics = enrichMetrics(rawMetrics);
     blockers = b;
     activity = a;
-    subtitle = i.dashboard.subtitle(config.linear_team_name ?? "Team", getCurrentWeekRange());
+    teamName = config.linear_team_name ?? "Team";
+    subtitle = i.dashboard.subtitle(teamName, getCurrentWeekRange());
     const stalePrs = blockers.filter((item) => item.source === "github");
     const stalePrCount = stalePrs.length;
 
@@ -136,6 +138,8 @@ export default async function DashboardPage() {
           <TeamActivity
             members={enrichTeamActivity(activity)}
             blockedEngineerIds={[...new Set(blockers.filter((b) => b.engineer_id).map((b) => b.engineer_id!))]}
+            blockers={blockers}
+            teamName={teamName}
           />
         </div>
       </div>

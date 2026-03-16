@@ -41,6 +41,8 @@ import {
 } from "@/components/ui/select";
 import { t } from "@/lib/i18n";
 import type { TeamActivity as TeamActivityData } from "@/types/database";
+import type { BlockedItemWithStaleness } from "@/repositories/blockers";
+import { TeamMemberCardModal } from "./team-member-card-modal";
 
 const i = t();
 
@@ -52,6 +54,8 @@ type SortDirection = "asc" | "desc";
 interface TeamActivityProps {
   members: EnrichedMember[];
   blockedEngineerIds: string[];
+  blockers: BlockedItemWithStaleness[];
+  teamName: string;
 }
 
 function getInitials(name: string) {
@@ -88,13 +92,14 @@ function filterMembers(members: EnrichedMember[], filter: string, blockedIds: Se
   }
 }
 
-export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps) {
+export function TeamActivity({ members, blockedEngineerIds, blockers, teamName }: TeamActivityProps) {
   const [filter, setFilter] = useState(["all"]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(5);
   const [sortColumn, setSortColumn] = useState<SortColumn>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [selectedMember, setSelectedMember] = useState<EnrichedMember | null>(null);
 
   function handleSort(column: SortColumn) {
     if (sortColumn === column) {
@@ -237,7 +242,7 @@ export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps)
           </TableHeader>
           <TableBody>
             {paginated.map((m) => (
-              <TableRow key={m.engineer_id}>
+              <TableRow key={m.engineer_id} className="cursor-pointer" onClick={() => setSelectedMember(m)}>
                 <TableCell className="pl-5">
                   <div className="flex items-center gap-2.5">
                     <Avatar className="size-7">
@@ -326,6 +331,13 @@ export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps)
           </div>
         </div>
       </CardContent>
+      <TeamMemberCardModal
+        member={selectedMember}
+        open={selectedMember !== null}
+        onOpenChange={(open) => { if (!open) setSelectedMember(null); }}
+        blockers={blockers}
+        teamName={teamName}
+      />
     </Card>
   );
 }
