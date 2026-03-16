@@ -109,8 +109,16 @@ export function ChatView({
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-            {messages.map((message) => (
-              <ChatMessage key={message.id} message={message} />
+            {messages.map((message, idx) => (
+              <ChatMessage
+                key={message.id}
+                message={message}
+                isStreaming={
+                  isStreaming &&
+                  idx === messages.length - 1 &&
+                  message.role === "assistant"
+                }
+              />
             ))}
             {error && (
               <div className="text-sm text-destructive">
