@@ -18,7 +18,7 @@ export default function DashboardLayout({
   return (
     <ThemeProvider>
       <TooltipProvider>
-        <SidebarProvider>
+        <SidebarProvider className="h-svh">
           <AppSidebar />
           <SidebarInset className="overflow-hidden border shadow-md">{children}</SidebarInset>
         </SidebarProvider>
