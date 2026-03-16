@@ -116,6 +116,10 @@ const eng = {
     inProgress: "In progress",
     blockedAtRisk: "Blocked / at risk",
     upcomingNextSprint: "Upcoming (next sprint)",
+    ticketsAndPoints: (tickets: number, points: number) =>
+      points > 0
+        ? `${tickets} ${tickets === 1 ? "ticket" : "tickets"} · ${points} ${points === 1 ? "pt" : "pts"}`
+        : `${tickets} ${tickets === 1 ? "ticket" : "tickets"}`,
     generateWeeklyReport: "Generate Weekly Report",
     teamActivity: "Team Activity",
     engineer: "Engineer",
