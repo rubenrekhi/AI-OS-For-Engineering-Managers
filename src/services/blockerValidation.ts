@@ -222,6 +222,7 @@ export async function summarizeBlockers(
     summaries: z.array(
       z.object({
         source_id: z.string(),
+        ai_title: z.string(),
         description: z.string(),
       }),
     ),
@@ -255,23 +256,22 @@ export async function summarizeBlockers(
     schema: SummarizationSchema,
     prompt: `You are summarizing blocked engineering work for an Engineering Manager.
 
-For each blocked item below, write a single factual sentence (max 160 characters) that:
-- Identifies what is blocked using the identifier (e.g. SEV-16 or #9)
-- States why it's blocked or how long it's been without activity
-- Incorporates any relevant Slack context if present
-- Uses plain English — no jargon, no invented details, no markdown
+For each blocked item below, generate:
+1. ai_title: a short title (max 60 characters) that replaces the raw title — clear, specific, human-readable. Use the identifier (e.g. SEV-16 or #9) as a prefix. Example: "SEV-16: Chat UI backend wiring blocked"
+2. description: a single factual sentence (max 160 characters) stating why it's blocked or how long it's been without activity. Incorporates any relevant Slack context if present. Uses plain English — no jargon, no invented details, no markdown.
 
 Items:
 ${itemList}
 
-Return a description for every source_id listed.`,
+Return an ai_title and description for every source_id listed.`,
   });
 
-  const summaryMap = new Map(object.summaries.map((s) => [s.source_id, s.description]));
+  const summaryMap = new Map(object.summaries.map((s) => [s.source_id, s]));
 
   return blockers.map((b) => ({
     ...b,
-    description: summaryMap.get(b.source_id) ?? null,
+    ai_title: summaryMap.get(b.source_id)?.ai_title ?? null,
+    description: summaryMap.get(b.source_id)?.description ?? null,
   }));
 }
 
