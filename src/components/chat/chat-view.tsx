@@ -14,6 +14,7 @@ const i = t();
 interface ChatViewProps {
   sessionId: string | null;
   initialMessages?: UIMessage[];
+  initialInput?: string;
   onSessionCreated?: (id: string) => void;
 }
 
@@ -37,6 +38,7 @@ const transport = new DefaultChatTransport({
 export function ChatView({
   sessionId,
   initialMessages,
+  initialInput: initialInputProp,
   onSessionCreated,
 }: ChatViewProps) {
   useEffect(() => {
@@ -44,7 +46,7 @@ export function ChatView({
     sessionCreatedCallback = onSessionCreated;
   });
 
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialInputProp ?? "");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -58,6 +60,14 @@ export function ChatView({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (el && initialInputProp) {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    }
+  }, [initialInputProp]);
 
   const handleInput = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {

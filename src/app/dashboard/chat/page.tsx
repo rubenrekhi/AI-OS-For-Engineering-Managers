@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -20,6 +21,8 @@ function NewChatButton() {
 }
 
 export default function ChatPage() {
+  const searchParams = useSearchParams();
+  const prefill = searchParams.get("prefill") ?? undefined;
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   const handleSessionCreated = useCallback((id: string) => {
@@ -34,7 +37,7 @@ export default function ChatPage() {
         title={i.brand.agentName}
         actions={sessionId ? <NewChatButton /> : undefined}
       />
-      <ChatView sessionId={sessionId} onSessionCreated={handleSessionCreated} />
+      <ChatView sessionId={sessionId} initialInput={prefill} onSessionCreated={handleSessionCreated} />
     </div>
   );
 }
