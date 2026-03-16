@@ -115,9 +115,16 @@ export interface Priority {
 
 export interface ChatSession {
   id: string;
+  title: string | null;
   messages: ChatMessage[];
   message_count: number;
   created_at: string;
+  updated_at: string;
+}
+
+export interface ChatSessionSummary {
+  id: string;
+  title: string | null;
   updated_at: string;
 }
 

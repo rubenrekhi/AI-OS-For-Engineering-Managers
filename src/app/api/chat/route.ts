@@ -31,7 +31,15 @@ export async function POST(req: NextRequest) {
   const tools = await getChatTools(config.composio_connection_id!);
 
   // Create session row first so we have the ID to return in a header
-  const currentSessionId = sessionId || (await createChatSession());
+  // For new sessions, use the first user message as the title (truncated to 80 chars)
+  let currentSessionId: string;
+  if (sessionId) {
+    currentSessionId = sessionId;
+  } else {
+    const firstUserMessage = messages.find((m) => m.role === "user");
+    const title = firstUserMessage?.content.slice(0, 80) || null;
+    currentSessionId = await createChatSession(title ?? undefined);
+  }
 
   const result = streamText({
     model: claude,
