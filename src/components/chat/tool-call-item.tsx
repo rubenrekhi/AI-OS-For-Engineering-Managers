@@ -14,18 +14,14 @@ interface ToolCallItemProps {
   part: ToolPart;
 }
 
-/** Extract a human-readable name from the tool part type string. */
 function getToolName(part: ToolPart): string {
   if (part.type === "dynamic-tool") {
     return formatToolSlug(part.toolName);
   }
-  // Static tool parts have type "tool-TOOL_SLUG"
   return formatToolSlug(part.type.slice(5));
 }
 
-/** Turn "GITHUB_LIST_PULL_REQUESTS" into "List pull requests" */
 function formatToolSlug(slug: string): string {
-  // Strip platform prefix (GITHUB_, LINEAR_, SLACK_)
   const withoutPrefix = slug.replace(/^(GITHUB|LINEAR|SLACK)_/, "");
   return withoutPrefix
     .toLowerCase()

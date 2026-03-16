@@ -13,6 +13,7 @@ type Part = UIMessage["parts"][number];
 
 interface ThinkingPanelProps {
   parts: Part[];
+  isStreaming?: boolean;
 }
 
 function isToolPart(
@@ -27,18 +28,21 @@ function isReasoningPart(
   return part.type === "reasoning";
 }
 
-export function ThinkingPanel({ parts }: ThinkingPanelProps) {
-  const [expanded, setExpanded] = useState(false);
+export function ThinkingPanel({ parts, isStreaming }: ThinkingPanelProps) {
+  const [manualToggle, setManualToggle] = useState<boolean | null>(null);
 
   const toolParts = parts.filter(isToolPart);
   const reasoningParts = parts.filter(isReasoningPart);
+
+  const autoExpand = isStreaming === true && toolParts.length > 0;
+  const expanded = manualToggle ?? autoExpand;
 
   if (toolParts.length === 0 && reasoningParts.length === 0) return null;
 
   return (
     <div className="mb-2">
       <button
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => setManualToggle(!expanded)}
         className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted/50"
       >
         <ChevronRight
