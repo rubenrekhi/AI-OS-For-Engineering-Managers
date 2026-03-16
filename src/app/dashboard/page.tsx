@@ -55,7 +55,22 @@ export default async function DashboardPage() {
     blockers = b;
     activity = a;
     subtitle = i.dashboard.subtitle(config.linear_team_name ?? "Team", getCurrentWeekRange());
-    const stalePrCount = blockers.filter((item) => item.source === "github").length;
+    const stalePrs = blockers.filter((item) => item.source === "github");
+    const stalePrCount = stalePrs.length;
+
+    const ownerMap = new Map<string, number>();
+    for (const pr of stalePrs) {
+      const name = pr.owner_name ?? "Unknown";
+      ownerMap.set(name, (ownerMap.get(name) ?? 0) + 1);
+    }
+    const stalePrOwners = Array.from(ownerMap, ([name, count]) => ({ name, count }));
+
+    const blockerCounts = { high: 0, medium: 0, low: 0 };
+    for (const b of blockers) {
+      if (b.stale_hours !== null && b.stale_hours >= 72) blockerCounts.high++;
+      else if (b.stale_hours !== null && b.stale_hours >= 24) blockerCounts.medium++;
+      else blockerCounts.low++;
+    }
 
     stats = [
       {
@@ -63,32 +78,40 @@ export default async function DashboardPage() {
         value: String(metrics.tickets_completed_this_week),
         trend: metrics.tickets_percentage_change ?? 0,
         trendLabel: metrics.tickets_percentage_change !== null ? i.dashboard.vsLastWeek : i.dashboard.noChange,
+        weeklyData: [
+          { label: "Last Week", value: metrics.tickets_completed_last_week },
+          { label: "This Week", value: metrics.tickets_completed_this_week },
+        ],
       },
       {
         label: i.dashboard.prsMerged,
         value: String(metrics.prs_merged_this_week),
         trend: metrics.prs_percentage_change ?? 0,
         trendLabel: metrics.prs_percentage_change !== null ? i.dashboard.vsLastWeek : i.dashboard.noChange,
+        weeklyData: [
+          { label: "Last Week", value: metrics.prs_merged_last_week },
+          { label: "This Week", value: metrics.prs_merged_this_week },
+        ],
       },
       {
         label: i.dashboard.activeBlockers,
         value: String(metrics.blocked_count),
         trend: 0,
-        trendLabel: i.dashboard.noChange,
+        blockerCounts,
       },
       {
         label: i.dashboard.stalePrs(config.stale_pr_hours),
         value: String(stalePrCount),
         trend: 0,
-        trendLabel: i.dashboard.noChange,
+        stalePrOwners,
       },
     ];
   } catch {
     stats = [
-      { label: i.dashboard.ticketsCompleted, value: "—", trend: 0, trendLabel: i.dashboard.noChange },
-      { label: i.dashboard.prsMerged, value: "—", trend: 0, trendLabel: i.dashboard.noChange },
-      { label: i.dashboard.activeBlockers, value: "—", trend: 0, trendLabel: i.dashboard.noChange },
-      { label: i.dashboard.stalePrs(48), value: "—", trend: 0, trendLabel: i.dashboard.noChange },
+      { label: i.dashboard.ticketsCompleted, value: "—", trend: 0 },
+      { label: i.dashboard.prsMerged, value: "—", trend: 0 },
+      { label: i.dashboard.activeBlockers, value: "—", trend: 0 },
+      { label: i.dashboard.stalePrs(48), value: "—", trend: 0 },
     ];
   }
 
