@@ -202,6 +202,7 @@ One row per conversation thread. Messages stored as a JSONB array so the entire 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid PK | NO | `gen_random_uuid()` — also the session ID stored in React state |
+| `title` | text | YES | First user message text, truncated to 80 chars. Used for sidebar display. |
 | `messages` | jsonb | NO | Array of message objects (see shape below). Default: `'[]'` |
 | `message_count` | integer | NO | Length of `messages` array. Default: `0` |
 | `created_at` | timestamptz | NO | Session start time. `now()` |
@@ -345,6 +346,7 @@ CREATE INDEX idx_reports_created ON weekly_reports(created_at DESC);
 -- 7. Chat: conversation sessions
 CREATE TABLE chat_sessions (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title         text,
   messages      jsonb NOT NULL DEFAULT '[]'::jsonb,
   message_count integer NOT NULL DEFAULT 0,
   created_at    timestamptz NOT NULL DEFAULT now(),

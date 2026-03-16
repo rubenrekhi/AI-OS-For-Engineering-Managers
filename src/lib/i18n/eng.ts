@@ -30,6 +30,10 @@ const eng = {
     emptyState:
       "Ask anything about your team's work, blockers, or priorities...",
     inputPlaceholder: "Ask, search, or get context on anything...",
+    thinking: "Thinking...",
+    newChat: "New Chat",
+    deleteSession: "Delete",
+    errorGeneric: "Something went wrong. Please try again.",
   },
 
   settings: {
