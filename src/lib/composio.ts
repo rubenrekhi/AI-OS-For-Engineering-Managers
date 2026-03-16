@@ -58,6 +58,8 @@ type DirectToolParams = {
     owner: string;
     repo: string;
     state: "open" | "closed" | "all";
+    per_page?: number;
+    sort?: "created" | "updated" | "popularity" | "long-running";
   };
   GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST: {
     owner: string;

@@ -38,7 +38,7 @@ export const dashboardSync = inngest.createFunction(
           )
         ),
         executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
-          query: `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
+          query: `{ issues(first: 250, filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
         }, entityId)
           .then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
         executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId)
