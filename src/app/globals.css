@@ -2,7 +2,7 @@
 @import "../../node_modules/tw-animate-css/dist/tw-animate.css";
 @import "../../node_modules/shadcn/dist/tailwind.css";
 
-@plugin "@tailwindcss/typography";
+@plugin "../../node_modules/@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 

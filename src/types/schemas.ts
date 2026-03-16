@@ -1,14 +1,11 @@
 import { z } from "zod";
 
-const TextPartSchema = z.object({
-  type: z.literal("text"),
-  text: z.string(),
-});
+const AnyPartSchema = z.object({ type: z.string() }).passthrough();
 
 export const ChatMessageSchema = z.object({
   id: z.string().optional(),
   role: z.enum(["user", "assistant"]),
-  parts: z.array(TextPartSchema.passthrough()),
+  parts: z.array(AnyPartSchema),
 });
 
 export type RequestMessage = z.infer<typeof ChatMessageSchema>;
