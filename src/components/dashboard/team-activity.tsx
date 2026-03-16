@@ -9,6 +9,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsRight,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import {
   Card,
@@ -42,6 +45,9 @@ import type { TeamActivity as TeamActivityData } from "@/types/database";
 const i = t();
 
 type EnrichedMember = TeamActivityData & { status: "active" | "idle" };
+
+type SortColumn = "engineer" | "open_tickets" | "open_prs" | null;
+type SortDirection = "asc" | "desc";
 
 interface TeamActivityProps {
   members: EnrichedMember[];
@@ -87,6 +93,29 @@ export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps)
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [sortColumn, setSortColumn] = useState<SortColumn>(null);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+
+  function handleSort(column: SortColumn) {
+    if (sortColumn === column) {
+      if (sortDirection === "asc") {
+        setSortDirection("desc");
+      } else {
+        setSortColumn(null);
+        setSortDirection("asc");
+      }
+    } else {
+      setSortColumn(column);
+      setSortDirection("asc");
+    }
+    setPage(1);
+  }
+
+  function SortIcon({ column }: { column: SortColumn }) {
+    if (sortColumn !== column) return <ArrowUpDown className="size-3 text-muted-foreground/50" />;
+    if (sortDirection === "asc") return <ArrowUp className="size-3" />;
+    return <ArrowDown className="size-3" />;
+  }
 
   const blockedIds = new Set(blockedEngineerIds);
   const highLoadCount = members.filter((m) => m.open_tickets >= 5 || m.open_prs >= 3).length;
@@ -104,8 +133,26 @@ export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps)
     m.display_name.toLowerCase().includes(search.toLowerCase())
   );
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  const paginated = filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage);
+  const sorted = sortColumn
+    ? [...filtered].sort((a, b) => {
+        let cmp = 0;
+        switch (sortColumn) {
+          case "engineer":
+            cmp = a.display_name.localeCompare(b.display_name);
+            break;
+          case "open_tickets":
+            cmp = a.open_tickets - b.open_tickets;
+            break;
+          case "open_prs":
+            cmp = a.open_prs - b.open_prs;
+            break;
+        }
+        return sortDirection === "desc" ? -cmp : cmp;
+      })
+    : filtered;
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / rowsPerPage));
+  const paginated = sorted.slice((page - 1) * rowsPerPage, page * rowsPerPage);
 
   return (
     <Card>
@@ -154,9 +201,36 @@ export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps)
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-5">{i.dashboard.engineer}</TableHead>
-              <TableHead>{i.dashboard.openTickets}</TableHead>
-              <TableHead>{i.dashboard.openPRs}</TableHead>
+              <TableHead className="pl-5">
+                <button
+                  type="button"
+                  onClick={() => handleSort("engineer")}
+                  className="inline-flex items-center gap-1 hover:text-foreground"
+                >
+                  {i.dashboard.engineer}
+                  <SortIcon column="engineer" />
+                </button>
+              </TableHead>
+              <TableHead>
+                <button
+                  type="button"
+                  onClick={() => handleSort("open_tickets")}
+                  className="inline-flex items-center gap-1 hover:text-foreground"
+                >
+                  {i.dashboard.openTickets}
+                  <SortIcon column="open_tickets" />
+                </button>
+              </TableHead>
+              <TableHead>
+                <button
+                  type="button"
+                  onClick={() => handleSort("open_prs")}
+                  className="inline-flex items-center gap-1 hover:text-foreground"
+                >
+                  {i.dashboard.openPRs}
+                  <SortIcon column="open_prs" />
+                </button>
+              </TableHead>
               <TableHead>{i.dashboard.lastActivity}</TableHead>
               <TableHead className="pr-5">{i.dashboard.status}</TableHead>
             </TableRow>
@@ -210,7 +284,7 @@ export function TeamActivity({ members, blockedEngineerIds }: TeamActivityProps)
         </Table>
         <div className="flex items-center justify-between border-t px-5 py-3 text-sm text-muted-foreground">
           <span>
-            {filtered.length} {i.dashboard.engineers}
+            {sorted.length} {i.dashboard.engineers}
           </span>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
