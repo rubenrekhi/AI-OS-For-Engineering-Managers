@@ -40,6 +40,9 @@ export function DeliveryPulse({ metrics, blockers, activity }: DeliveryPulseProp
   const blockedTickets = blockers.filter((b) => b.source === "linear" || b.source === "slack").length;
   const blockedPrs = blockers.filter((b) => b.source === "github").length;
 
+  const upcomingTickets = metrics?.upcoming_tickets_count ?? 0;
+  const upcomingPoints = metrics?.upcoming_story_points ?? 0;
+
   const pulseItems = [
     {
       label: i.dashboard.shippedThisWeek,
@@ -58,7 +61,9 @@ export function DeliveryPulse({ metrics, blockers, activity }: DeliveryPulseProp
     },
     {
       label: i.dashboard.upcomingNextSprint,
-      value: i.dashboard.noDataYet,
+      value: upcomingTickets > 0
+        ? i.dashboard.ticketsAndPoints(upcomingTickets, upcomingPoints)
+        : i.dashboard.noDataYet,
       icon: Star,
     },
   ];
