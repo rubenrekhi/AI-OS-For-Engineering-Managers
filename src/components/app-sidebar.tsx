@@ -83,7 +83,7 @@ export function AppSidebar() {
   const isCollapsed = state === "collapsed";
 
   const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
-  const [sessionsOpen, setSessionsOpen] = useState(true);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [showAllSessions, setShowAllSessions] = useState(false);
 
   const VISIBLE_COUNT = 4;
