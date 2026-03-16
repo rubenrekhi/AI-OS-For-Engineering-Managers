@@ -4,10 +4,11 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { claude } from "@/lib/ai";
 import { getChatTools } from "@/lib/composio";
-import { getTeamConfig } from "@/repositories/team";
+import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { createChatSession, updateChatSession } from "@/repositories/chat";
 import { ChatMessageSchema } from "@/types/schemas";
 import type { ChatMessage } from "@/types/database";
+import { getWeekBounds, getLastWeekBounds } from "@/utils/dates";
 
 const RequestSchema = z.object({
   messages: z.array(ChatMessageSchema),
@@ -25,8 +26,13 @@ export async function POST(req: NextRequest) {
       .join(""),
   }));
 
-  const config = await getTeamConfig();
+  const [config, engineers] = await Promise.all([getTeamConfig(), getEngineers()]);
   const tools = await getChatTools(config.composio_connection_id!);
+
+  const thisWeek = getWeekBounds(new Date());
+  const lastWeek = getLastWeekBounds();
+  const thisWeekRange = `${thisWeek.start.toISOString().split("T")[0]} to ${thisWeek.end.toISOString().split("T")[0]}`;
+  const lastWeekRange = `${lastWeek.start.toISOString().split("T")[0]} to ${lastWeek.end.toISOString().split("T")[0]}`;
 
   let currentSessionId: string;
   if (sessionId) {
@@ -47,6 +53,9 @@ Team context:
 - GitHub org: ${config.github_org}
 - GitHub repos: ${config.github_repos.join(", ")}
 - Linear team ID: ${config.linear_team_id}
+
+Team members (always use display_name when referring to engineers — never use raw GitHub/Linear/Slack handles):
+${engineers.map((e) => `- ${e.display_name}${e.github_username ? ` (GitHub: ${e.github_username})` : ""}${e.linear_display_name ? ` (Linear: ${e.linear_display_name})` : ""}${e.slack_display_name ? ` (Slack: ${e.slack_display_name})` : ""}`).join("\n")}
 
 You have real-time access to GitHub (PRs, reviews, commits), Linear (issues, projects, cycles), and Slack (messages, channels). Use tools when you need fresh data — but avoid redundant calls if you already fetched that information earlier in this conversation. Use the team context above as defaults when calling tools — do not ask the user for the org, repo, or team ID.
 
@@ -84,7 +93,8 @@ When responding:
 - Always include a source link (PR URL, Linear ticket URL) when referencing a specific item.
 - If data is missing or a tool returns nothing useful, say so — do not guess.
 
-Today's date is ${new Date().toISOString().split("T")[0]}.`,
+Today's date is ${new Date().toISOString().split("T")[0]}.
+Weeks always run Monday 00:00:00 UTC → Sunday 23:59:59 UTC. "This week" = ${thisWeekRange}. "Last week" = ${lastWeekRange}. Apply this Monday–Sunday UTC convention when computing any week range (e.g. "6 weeks ago", "3 weeks ago"), never use Sunday-start or rolling 7-day windows.`,
     messages: messages as ModelMessage[],
     onFinish: async ({ response }) => {
       const allMessages = [...messages, ...response.messages] as ChatMessage[];
