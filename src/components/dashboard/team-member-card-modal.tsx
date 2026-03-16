@@ -317,8 +317,12 @@ export function TeamMemberCardModal({
                   {detail.team}
                 </span>
                 <Badge
-                  variant={member.status === "active" ? "default" : "secondary"}
-                  className="text-[10px] h-4 px-1.5"
+                  variant="secondary"
+                  className={`text-[10px] h-4 px-1.5 ${
+                    member.status === "active"
+                      ? "bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/20"
+                      : "bg-muted text-muted-foreground"
+                  }`}
                 >
                   {member.status === "active"
                     ? i.dashboard.active
