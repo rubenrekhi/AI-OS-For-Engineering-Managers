@@ -1,24 +1,39 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { DashboardHeader } from "@/components/dashboard-header";
+import { buttonVariants } from "@/components/ui/button";
 import { ChatView } from "@/components/chat/chat-view";
 import { t } from "@/lib/i18n";
 
 const i = t();
+
+function NewChatButton() {
+  return (
+    <Link href="/dashboard/chat" className={buttonVariants({ variant: "outline", size: "sm" })}>
+      <Plus className="size-4" />
+      {i.chat.newChat}
+    </Link>
+  );
+}
 
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   const handleSessionCreated = useCallback((id: string) => {
     setSessionId(id);
-    // Update URL without navigating — keeps the current ChatView mounted
     window.history.replaceState(null, "", `/dashboard/chat/${id}`);
+    window.dispatchEvent(new CustomEvent("chat-session-created"));
   }, []);
 
   return (
     <>
-      <DashboardHeader title={i.brand.agentName} />
+      <DashboardHeader
+        title={i.brand.agentName}
+        actions={sessionId ? <NewChatButton /> : undefined}
+      />
       <ChatView sessionId={sessionId} onSessionCreated={handleSessionCreated} />
     </>
   );

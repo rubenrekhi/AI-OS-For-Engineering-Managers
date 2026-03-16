@@ -17,7 +17,6 @@ interface ChatViewProps {
   onSessionCreated?: (id: string) => void;
 }
 
-// Stable transport instance — sessionId is injected per-request via prepareSendMessagesRequest
 let currentSessionId: string | null = null;
 let sessionCreatedCallback: ((id: string) => void) | undefined;
 
@@ -40,7 +39,6 @@ export function ChatView({
   initialMessages,
   onSessionCreated,
 }: ChatViewProps) {
-  // Sync props into module-level vars for the transport callbacks
   useEffect(() => {
     currentSessionId = sessionId;
     sessionCreatedCallback = onSessionCreated;
@@ -57,12 +55,10 @@ export function ChatView({
 
   const isStreaming = status === "streaming" || status === "submitted";
 
-  // Auto-scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Auto-resize textarea
   const handleInput = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       setInput(e.target.value);
@@ -96,7 +92,6 @@ export function ChatView({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      {/* Messages area */}
       <div className="flex flex-1 flex-col overflow-y-auto p-6">
         {messages.length === 0 ? (
           <div className="flex flex-1 items-center justify-center">
@@ -130,7 +125,6 @@ export function ChatView({
         )}
       </div>
 
-      {/* Input */}
       <div className="border-t p-4">
         <div className="mx-auto flex max-w-2xl items-end gap-2 rounded-lg border bg-background p-2">
           <textarea
