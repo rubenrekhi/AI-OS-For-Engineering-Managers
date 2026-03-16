@@ -17,7 +17,6 @@ const RequestSchema = z.object({
 export async function POST(req: NextRequest) {
   const { messages: rawMessages, sessionId } = RequestSchema.parse(await req.json());
 
-  // Convert v6 parts format to ModelMessage content format
   const messages = rawMessages.map((m) => ({
     role: m.role,
     content: m.parts
@@ -26,12 +25,9 @@ export async function POST(req: NextRequest) {
       .join(""),
   }));
 
-  // Load config first to get the entity ID, then tools
   const config = await getTeamConfig();
   const tools = await getChatTools(config.composio_connection_id!);
 
-  // Create session row first so we have the ID to return in a header
-  // For new sessions, use the first user message as the title (truncated to 80 chars)
   let currentSessionId: string;
   if (sessionId) {
     currentSessionId = sessionId;
@@ -44,7 +40,6 @@ export async function POST(req: NextRequest) {
   const result = streamText({
     model: claude,
     tools,
-    // Allow up to 10 tool-call/response roundtrips before forcing a final answer
     stopWhen: stepCountIs(10),
     system: `You are an engineering intelligence assistant helping the engineering manager of the ${config.linear_team_name ?? "engineering"} team.
 
@@ -90,18 +85,13 @@ When responding:
 - If data is missing or a tool returns nothing useful, say so — do not guess.
 
 Today's date is ${new Date().toISOString().split("T")[0]}.`,
-    // Cast required: Zod infers role as 'user' | 'assistant' (union) but streamText
-    // expects ModelMessage[] which is a discriminated union with exact role literals.
     messages: messages as ModelMessage[],
     onFinish: async ({ response }) => {
-      // Cast to database ChatMessage[] — response.messages from the AI SDK
-      // has a wider type but the shape is compatible for storage.
       const allMessages = [...messages, ...response.messages] as ChatMessage[];
       await updateChatSession(currentSessionId, allMessages);
     },
   });
 
-  // Pass the session ID as a response header
   return result.toUIMessageStreamResponse({
     headers: { "X-Session-ID": currentSessionId },
   });
