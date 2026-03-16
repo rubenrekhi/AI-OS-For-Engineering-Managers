@@ -56,7 +56,7 @@ export const dashboardSync = inngest.createFunction(
 
       // 48h lookback (not 24h) — server runs UTC, so a 24h window misses messages from "yesterday" in EST
       const yesterday = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().split("T")[0];
-      const [reviews, slackMessagesRaw] = await Promise.all([
+      const [reviews, prComments, issueComments, commitsRaw, slackMessagesRaw, slackPresenceRaw] = await Promise.all([
         Promise.all(
           openPRsWithRepo.map((pr) =>
             executeTool("GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST", {
@@ -68,16 +68,56 @@ export const dashboardSync = inngest.createFunction(
             )
           )
         ),
+        Promise.all(
+          openPRsWithRepo.map((pr) =>
+            executeTool("GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST", {
+              owner: config.github_org,
+              repo: pr._repo,
+              pull_number: pr.number,
+            }, entityId).then(
+              (r) => (r as { data?: { comments?: unknown[] } }).data?.comments ?? []
+            )
+          )
+        ),
+        Promise.all(
+          openPRsWithRepo.map((pr) =>
+            executeTool("GITHUB_LIST_ISSUE_COMMENTS", {
+              owner: config.github_org,
+              repo: pr._repo,
+              issue_number: pr.number,
+            }, entityId).then(
+              (r) => (r as { data?: { comments?: unknown[] } }).data?.comments ?? []
+            )
+          )
+        ),
+        // Commits per repo — strongest "engineer is at keyboard" signal
+        Promise.all(
+          config.github_repos.map((repo) =>
+            executeTool("GITHUB_LIST_COMMITS", {
+              owner: config.github_org,
+              repo,
+              since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+            }, entityId).then(
+              (r) => (r as { data?: { commits?: unknown[] } }).data?.commits ?? []
+            )
+          )
+        ).then((byRepo) => byRepo.flat()),
         executeTool("SLACK_SEARCH_MESSAGES", {
           query: `blocked OR delayed OR risk OR at-risk after:${yesterday}`,
           count: 20,
+          channel_ids: config.slack_channel_ids,
+        }, entityId),
+        // Broader Slack fetch for presence — all messages in team channels, not just blocker-related
+        executeTool("SLACK_SEARCH_MESSAGES", {
+          query: `after:${yesterday}`,
+          count: 50,
           channel_ids: config.slack_channel_ids,
         }, entityId),
       ]);
 
       const allPRs = prsByRepo.flatMap(({ prs }) => prs);
 
-      return { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo, reviews, slackMessagesRaw };
+      return { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo, reviews, prComments, issueComments, commitsRaw, slackMessagesRaw, slackPresenceRaw };
     });
 
     // Step 2: Detect blockers, filter false positives, deduplicate, then AI-summarize
@@ -109,7 +149,7 @@ export const dashboardSync = inngest.createFunction(
 
     // Step 3: Aggregate metrics and write to Supabase — no external calls
     await step.run("aggregate-and-write", async () => {
-      const { config, engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo } = data;
+      const { engineers, allPRs, linearIssuesRaw, linearStatesRaw, linearCyclesRaw, openPRsWithRepo, reviews, prComments, issueComments, commitsRaw, slackPresenceRaw } = data;
 
       const prMetrics = aggregatePRCounts([allPRs as never[]]);
       const ticketMetrics = aggregateTicketCounts(linearIssuesRaw as never[], linearStatesRaw as never[]);
@@ -120,7 +160,19 @@ export const dashboardSync = inngest.createFunction(
       const openIssues = (linearIssuesRaw as { state?: { name: string } }[])
         .filter((i) => !TERMINAL_STATE_NAMES.test(i.state?.name ?? ""));
 
-      const activity = buildTeamActivity(openPRsWithRepo as never[], openIssues as never[], engineers);
+      const slackPresenceMessages = (slackPresenceRaw as { data?: { messages?: { matches?: unknown[] } } })
+        ?.data?.messages?.matches ?? [];
+
+      const activity = buildTeamActivity(
+        openPRsWithRepo as never[],
+        openIssues as never[],
+        engineers,
+        reviews as never[][],
+        prComments as never[][],
+        issueComments as never[][],
+        commitsRaw as never[],
+        slackPresenceMessages as never[],
+      );
 
       await Promise.all([
         updateDashboardMetrics({

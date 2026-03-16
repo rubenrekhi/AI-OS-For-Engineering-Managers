@@ -9,8 +9,8 @@ export async function GET() {
   const entityId = config.composio_connection_id!;
   const repo = config.github_repos[0];
 
-  // date filter: last 24h (YYYY-MM-DD format for Slack's after: operator)
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+  // 48h lookback (not 24h) — server runs UTC, so a 24h window misses messages from "yesterday" in EST
+  const yesterday = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().split("T")[0];
 
   // 1. GitHub PRs
   const prs = await executeTool("GITHUB_LIST_PULL_REQUESTS", { owner: config.github_org, repo, state: "all" }, entityId);

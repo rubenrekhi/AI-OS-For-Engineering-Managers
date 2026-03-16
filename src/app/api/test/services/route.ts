@@ -24,17 +24,53 @@ export async function GET() {
   const linearStates = (linearStatesRaw as { data?: { states?: never[] } }).data?.states ?? [];
 
   const openPRs = allPRs.filter((pr: { state: string }) => pr.state === "open");
+  const TERMINAL = /^(done|completed?|cancelled?|duplicate)$/i;
+  const openIssues = issues.filter((i: { state?: { name: string } }) => !TERMINAL.test(i.state?.name ?? ""));
 
-  // Fetch reviews for each open PR
-  const reviewsPerPR = await Promise.all(
-    openPRs.map((pr: { number: number }) =>
-      executeTool("GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST", {
-        owner: config.github_org,
-        repo,
-        pull_number: pr.number,
-      }, entityId).then((r) => (r as { data?: { reviews?: never[] } }).data?.reviews ?? [])
-    )
-  );
+  const yesterday = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().split("T")[0];
+
+  const [reviewsPerPR, prCommentsPerPR, issueCommentsPerPR, commitsRaw, slackPresenceRaw] = await Promise.all([
+    Promise.all(
+      openPRs.map((pr: { number: number }) =>
+        executeTool("GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST", {
+          owner: config.github_org,
+          repo,
+          pull_number: pr.number,
+        }, entityId).then((r) => (r as { data?: { reviews?: never[] } }).data?.reviews ?? [])
+      )
+    ),
+    Promise.all(
+      openPRs.map((pr: { number: number }) =>
+        executeTool("GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST", {
+          owner: config.github_org,
+          repo,
+          pull_number: pr.number,
+        }, entityId).then((r) => (r as { data?: { comments?: never[] } }).data?.comments ?? [])
+      )
+    ),
+    Promise.all(
+      openPRs.map((pr: { number: number }) =>
+        executeTool("GITHUB_LIST_ISSUE_COMMENTS", {
+          owner: config.github_org,
+          repo,
+          issue_number: pr.number,
+        }, entityId).then((r) => (r as { data?: { comments?: never[] } }).data?.comments ?? [])
+      )
+    ),
+    executeTool("GITHUB_LIST_COMMITS", {
+      owner: config.github_org,
+      repo,
+      since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+    }, entityId).then((r) => (r as { data?: { commits?: never[] } }).data?.commits ?? []),
+    executeTool("SLACK_SEARCH_MESSAGES", {
+      query: `after:${yesterday}`,
+      count: 50,
+      channel_ids: config.slack_channel_ids,
+    }, entityId),
+  ]);
+
+  const slackPresenceMessages = (slackPresenceRaw as { data?: { messages?: { matches?: never[] } } })
+    ?.data?.messages?.matches ?? [];
 
   // Run service functions
   const prCounts = aggregatePRCounts([allPRs]);
@@ -43,7 +79,7 @@ export async function GET() {
   const ticketTrend = computeTrend(ticketCounts.tickets_completed_this_week, ticketCounts.tickets_completed_last_week);
   const stalePRs = detectStalePRs(openPRs, reviewsPerPR, config.stale_pr_hours, engineers);
   const blockedTickets = detectBlockedTickets(issues, linearStates, engineers);
-  const teamActivity = buildTeamActivity(openPRs, issues, engineers);
+  const teamActivity = buildTeamActivity(openPRs, openIssues, engineers, reviewsPerPR, prCommentsPerPR, issueCommentsPerPR, commitsRaw, slackPresenceMessages);
 
   // Debug: show issue states and dates
   const issueDebug = issues.map((issue: { title: string; state?: unknown; assignee?: unknown; updatedAt?: string; completedAt?: string }) => ({
