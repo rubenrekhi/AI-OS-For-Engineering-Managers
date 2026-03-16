@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { UIMessage } from "ai";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,13 +34,8 @@ export function ThinkingPanel({ parts, isStreaming }: ThinkingPanelProps) {
   const toolParts = parts.filter(isToolPart);
   const reasoningParts = parts.filter(isReasoningPart);
 
-  // Auto-expand when streaming and tool calls arrive, unless user manually toggled
-  const expanded = manualToggle ?? (isStreaming === true && toolParts.length > 0);
-
-  // Reset manual toggle when streaming ends so next message starts fresh
-  useEffect(() => {
-    if (!isStreaming) setManualToggle(null);
-  }, [isStreaming]);
+  const autoExpand = isStreaming === true && toolParts.length > 0;
+  const expanded = manualToggle ?? autoExpand;
 
   if (toolParts.length === 0 && reasoningParts.length === 0) return null;
 

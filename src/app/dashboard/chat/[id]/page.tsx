@@ -2,8 +2,11 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { UIMessage } from "ai";
+import { Plus } from "lucide-react";
 import { DashboardHeader } from "@/components/dashboard-header";
+import { buttonVariants } from "@/components/ui/button";
 import { ChatView } from "@/components/chat/chat-view";
 import { t } from "@/lib/i18n";
 import type { ChatMessage } from "@/types/database";
@@ -86,7 +89,15 @@ export default function ChatSessionPage({
 
   return (
     <>
-      <DashboardHeader title={i.brand.agentName} />
+      <DashboardHeader
+        title={i.brand.agentName}
+        actions={
+          <Link href="/dashboard/chat" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Plus className="size-4" />
+            {i.chat.newChat}
+          </Link>
+        }
+      />
       <ChatView sessionId={id} initialMessages={initialMessages} />
     </>
   );
