@@ -1,5 +1,5 @@
 import type { DashboardMetrics, Engineer, TeamActivity } from "@/types/database";
-import { resolveEngineerByGithub, resolveEngineerByLinear } from "./engineers";
+import { resolveEngineerByGithub, resolveEngineerByLinear, resolveEngineerBySlack } from "./engineers";
 
 export const ACTIVE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
 
@@ -66,6 +66,32 @@ interface RawIssue {
   assignee?: { id: string; name?: string; email?: string };
   state?: { name: string }; // only name is returned — no id or type
   updatedAt?: string;       // completedAt is not returned — updatedAt used as proxy
+}
+
+interface RawReview {
+  submitted_at: string;
+  user?: { login: string };
+}
+
+interface RawCommit {
+  commit?: { author?: { date?: string } };
+  author?: { login: string };
+}
+
+interface RawSlackMessage {
+  user?: string;
+  ts: string;
+}
+
+interface RawPRComment {
+  created_at: string;
+  user?: { login: string };
+}
+
+// General PR conversation comments (issue comments in GitHub's API)
+interface RawIssueComment {
+  created_at: string;
+  user?: { login: string };
 }
 
 interface RawLinearState {
@@ -139,10 +165,16 @@ export function computeTrend(
 }
 
 // One row per engineer: count their open PRs + open tickets + last activity.
+// Activity signals (in addition to open PRs/tickets): PR reviews, inline comments, issue comments, commits, Slack messages.
 export function buildTeamActivity(
   openPRs: RawPR[],
   openIssues: RawIssue[],
   engineers: Engineer[],
+  reviews: RawReview[][] = [],
+  prComments: RawPRComment[][] = [],
+  issueComments: RawIssueComment[][] = [],
+  commits: RawCommit[] = [],
+  slackMessages: RawSlackMessage[] = [],
 ): Omit<TeamActivity, "id" | "synced_at">[] {
   const map = new Map<string, Omit<TeamActivity, "id" | "synced_at">>();
 
@@ -157,32 +189,80 @@ export function buildTeamActivity(
     });
   }
 
+  function maybeUpdate(
+    engId: string,
+    timestamp: string,
+    source: "github" | "linear" | "slack",
+  ) {
+    const row = map.get(engId);
+    if (!row) return;
+    if (!row.last_activity_at || new Date(timestamp) > new Date(row.last_activity_at)) {
+      row.last_activity_at = timestamp;
+      row.last_activity_source = source;
+    }
+  }
+
   for (const pr of openPRs) {
     if (!pr.user?.login) continue;
     const eng = resolveEngineerByGithub(pr.user.login, engineers);
     if (!eng) continue;
-    const row = map.get(eng.id)!;
-    row.open_prs++;
-    const prTime = new Date(pr.updated_at).getTime();
-    if (!row.last_activity_at || prTime > new Date(row.last_activity_at).getTime()) {
-      row.last_activity_at = pr.updated_at;
-      row.last_activity_source = "github";
-    }
+    map.get(eng.id)!.open_prs++;
+    // updated_at is intentionally not used for last_activity_at — it reflects CI runs,
+    // reviewer comments, and other non-author actions, not the PR author's own activity.
   }
 
   for (const issue of openIssues) {
     if (!issue.assignee?.id) continue;
     const eng = resolveEngineerByLinear(issue.assignee.id, engineers);
     if (!eng) continue;
-    const row = map.get(eng.id)!;
-    row.open_tickets++;
-    if (issue.updatedAt) {
-      const issueTime = new Date(issue.updatedAt).getTime();
-      if (!row.last_activity_at || issueTime > new Date(row.last_activity_at).getTime()) {
-        row.last_activity_at = issue.updatedAt;
-        row.last_activity_source = "linear";
-      }
+    map.get(eng.id)!.open_tickets++;
+  }
+
+  // PR reviews — submitted_at is when the engineer personally acted
+  for (const prReviews of reviews) {
+    for (const review of prReviews) {
+      if (!review.user?.login || !review.submitted_at) continue;
+      const eng = resolveEngineerByGithub(review.user.login, engineers);
+      if (!eng) continue;
+      maybeUpdate(eng.id, review.submitted_at, "github");
     }
+  }
+
+  // PR inline review comments
+  for (const comments of prComments) {
+    for (const comment of comments) {
+      if (!comment.user?.login || !comment.created_at) continue;
+      const eng = resolveEngineerByGithub(comment.user.login, engineers);
+      if (!eng) continue;
+      maybeUpdate(eng.id, comment.created_at, "github");
+    }
+  }
+
+  // General PR conversation comments (issue comments in GitHub's API)
+  for (const comments of issueComments) {
+    for (const comment of comments) {
+      if (!comment.user?.login || !comment.created_at) continue;
+      const eng = resolveEngineerByGithub(comment.user.login, engineers);
+      if (!eng) continue;
+      maybeUpdate(eng.id, comment.created_at, "github");
+    }
+  }
+
+  // Commits — pushed_at is the strongest "engineer is at keyboard" signal
+  for (const commit of commits) {
+    if (!commit.author?.login || !commit.commit?.author?.date) continue;
+    const eng = resolveEngineerByGithub(commit.author.login, engineers);
+    if (!eng) continue;
+    maybeUpdate(eng.id, commit.commit.author.date, "github");
+  }
+
+  // Slack messages — engineer sent a message in a team channel
+  for (const msg of slackMessages) {
+    if (!msg.user || !msg.ts) continue;
+    const eng = resolveEngineerBySlack(msg.user, engineers);
+    if (!eng) continue;
+    const timestamp = new Date(parseFloat(msg.ts) * 1000).toISOString();
+    maybeUpdate(eng.id, timestamp, "slack");
   }
 
   return Array.from(map.values());
