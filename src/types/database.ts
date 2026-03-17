@@ -114,6 +114,13 @@ export interface Priority {
   sourceUrl?: string;
 }
 
+export interface UserPreferences {
+  id: number;
+  theme_mode: 'light' | 'dark' | 'system';
+  accent_color: string;
+  updated_at: string;
+}
+
 export interface ChatSession {
   id: string;
   title: string | null;
