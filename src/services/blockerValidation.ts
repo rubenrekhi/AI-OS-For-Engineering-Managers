@@ -1,4 +1,4 @@
-import { generateObject } from "ai";
+import { generateText, Output } from "ai";
 import { z } from "zod";
 import { claude } from "@/lib/ai";
 import type { BlockedItem } from "@/types/database";
@@ -42,9 +42,9 @@ export async function validateBlockersWithAI(
     .map((c, i) => `${i + 1}. [${c.source_id}] (${c.source}) "${c.title}"`)
     .join("\n");
 
-  const { object } = await generateObject({
+  const result = await generateText({
     model: claude,
-    schema: ValidationSchema,
+    output: Output.object({ schema: ValidationSchema }),
     prompt: `You are reviewing a list of potential blockers for an engineering team.
 For each item, decide if it represents an ACTIVE blocker that is currently preventing progress.
 
@@ -60,7 +60,7 @@ Return a result for every source_id listed above.`,
   });
 
   const validatedIds = new Set(
-    object.results.filter((r) => r.is_blocker).map((r) => r.source_id),
+    result.output.results.filter((r) => r.is_blocker).map((r) => r.source_id),
   );
 
   const validated = needsValidation.filter((c) => validatedIds.has(c.source_id));
@@ -161,9 +161,9 @@ export async function semanticDeduplicateBlockers(
     .map((s, i) => `${String.fromCharCode(65 + i)}. [${s.source_id}] "${s.title}"`)
     .join("\n");
 
-  const { object } = await generateObject({
+  const result = await generateText({
     model: claude,
-    schema: SemanticMatchSchema,
+    output: Output.object({ schema: SemanticMatchSchema }),
     prompt: `You are deduplicating blocked items for an engineering team.
 
 Active structured blockers (from Linear/GitHub):
@@ -190,7 +190,7 @@ Only match when confident. Prefer null over a weak match.`,
   const mergedSlackIds = new Set<string>();
   const droppedSlackIds = new Set<string>();
 
-  for (const match of object.matches) {
+  for (const match of result.output.matches) {
     if (match.is_resolved) {
       droppedSlackIds.add(match.slack_source_id);
       continue;
@@ -266,9 +266,9 @@ export async function summarizeBlockers(
     })
     .join("\n\n");
 
-  const { object } = await generateObject({
+  const result = await generateText({
     model: claude,
-    schema: SummarizationSchema,
+    output: Output.object({ schema: SummarizationSchema }),
     prompt: `You are summarizing blocked engineering work for an Engineering Manager.
 
 For each blocked item below, generate:
@@ -281,7 +281,7 @@ ${itemList}
 Return an ai_title and description for every source_id listed.`,
   });
 
-  const summaryMap = new Map(object.summaries.map((s) => [s.source_id, s]));
+  const summaryMap = new Map(result.output.summaries.map((s) => [s.source_id, s]));
 
   return blockers.map((b) => ({
     ...b,
