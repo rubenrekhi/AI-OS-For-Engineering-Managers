@@ -225,6 +225,8 @@ const eng = {
     keyRisks: "Key Risks",
     nextPriorities: "Next Priorities",
     deliverySchedule: "Delivery Schedule",
+    deliveryScheduleDescription:
+      "Configure when weekly reports are automatically generated and delivered.",
     dayOfWeek: "DAY OF WEEK",
     time: "TIME",
     deliveryChannel: "DELIVERY CHANNEL",
@@ -237,8 +239,39 @@ const eng = {
     generateNow: "Generate Now",
     generating: "Generating…",
     lastGenerated: "Last generated",
+    noReportsGenerated: "No reports generated yet",
     reportHistory: "Report History",
     view: "View",
+    // Report list
+    noReportsYet: "No reports yet",
+    noReportsYetDescription: "Generate your first weekly report to get started.",
+    noReportsMatch: "No reports match your filters.",
+    dateRange: "Date Range",
+    risk: "Risk",
+    quarter: "Quarter",
+    clearFilters: "Clear filters",
+    clearDates: "Clear dates",
+    reset: "Reset",
+    // Status labels
+    statusCompleted: "Completed",
+    statusGenerating: "Generating",
+    statusFailed: "Failed",
+    // Risk labels
+    highRisk: "High Risk",
+    mediumRisk: "Medium Risk",
+    noRisk: "No Risk",
+    // Table headers
+    colCreated: "Created",
+    colShipped: "Shipped",
+    colBlocked: "Blocked",
+    colHighRisk: "High Risk",
+    colMedRisk: "Med Risk",
+    colWeek: "Week",
+    colStatus: "Status",
+    colTime: "Time",
+    // Report count
+    reportCount: (filtered: number, total: number) =>
+      `${filtered} of ${total} ${total === 1 ? "report" : "reports"}`,
   },
 } as const;
 

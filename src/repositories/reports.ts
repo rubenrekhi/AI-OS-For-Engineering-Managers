@@ -39,6 +39,15 @@ export async function getWeeklyReport(reportId: string): Promise<WeeklyReport> {
   return data;
 }
 
+export async function getAllWeeklyReports(): Promise<WeeklyReport[]> {
+  const { data, error } = await supabase
+    .from('weekly_reports')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`Failed to list weekly reports: ${error.message}`);
+  return data ?? [];
+}
+
 export async function getLatestWeeklyReport(): Promise<WeeklyReport | null> {
   const { data, error } = await supabase
     .from('weekly_reports')

@@ -1,27 +1,34 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Sparkles, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
 
 const i = t();
 
-export function GenerateButton() {
+export function GenerateButton({ className }: { className?: string }) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
 
-  function handleGenerate() {
+  async function handleGenerate() {
     setLoading(true);
-    setTimeout(() => setLoading(false), 3000);
+    try {
+      await fetch("/api/summary", { method: "POST" });
+      router.refresh();
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
     <Button
-      variant="outline"
+      variant="default"
       size="sm"
       onClick={handleGenerate}
       disabled={loading}
-      className="w-full"
+      className={className}
     >
       {loading ? (
         <Loader2 className="size-3.5 animate-spin" />
