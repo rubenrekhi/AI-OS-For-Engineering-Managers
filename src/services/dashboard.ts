@@ -1,4 +1,4 @@
-import type { DashboardMetrics, Engineer, TeamActivity } from "@/types/database";
+import type { ActiveWorkItem, DashboardMetrics, Engineer, TeamActivity } from "@/types/database";
 import { resolveEngineerByGithub, resolveEngineerByLinear, resolveEngineerBySlack } from "./engineers";
 import { getWeekBounds, getLastWeekBounds } from "@/utils/dates";
 
@@ -259,6 +259,39 @@ export function buildTeamActivity(
   }
 
   return Array.from(map.values());
+}
+
+interface RawLinearIssueForWork {
+  id: string;
+  identifier: string;
+  title: string;
+  url?: string;
+  state?: { name: string };
+  assignee?: { id: string };
+}
+
+export function buildActiveWorkItems(
+  openIssues: RawLinearIssueForWork[],
+  engineers: Engineer[],
+): Omit<ActiveWorkItem, 'id' | 'synced_at'>[] {
+  const rows: Omit<ActiveWorkItem, 'id' | 'synced_at'>[] = [];
+
+  for (const issue of openIssues) {
+    if (!issue.assignee?.id) continue;
+    const eng = resolveEngineerByLinear(issue.assignee.id, engineers);
+    if (!eng) continue;
+    rows.push({
+      engineer_id: eng.id,
+      source: 'linear',
+      source_id: issue.id,
+      identifier: issue.identifier,
+      title: issue.title,
+      status_slug: issue.state?.name ?? 'Unknown',
+      source_url: issue.url ?? null,
+    });
+  }
+
+  return rows;
 }
 
 export function enrichMetrics(data: DashboardMetrics): DashboardMetrics & {

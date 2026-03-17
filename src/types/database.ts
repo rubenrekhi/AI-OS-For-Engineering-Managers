@@ -122,6 +122,18 @@ export interface UserPreferences {
   updated_at: string;
 }
 
+export interface ActiveWorkItem {
+  id: string;
+  engineer_id: string;
+  source: 'linear';
+  source_id: string;
+  identifier: string;
+  title: string;
+  status_slug: string;
+  source_url: string | null;
+  synced_at: string;
+}
+
 export interface ChatSession {
   id: string;
   title: string | null;

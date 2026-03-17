@@ -4,9 +4,10 @@ import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateDashboardMetrics } from "@/repositories/metrics";
 import { replaceBlockedItems } from "@/repositories/blockers";
 import { upsertTeamActivity } from "@/repositories/activity";
+import { replaceActiveWork } from "@/repositories/active-work";
 import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/services/blockers";
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
-import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, computeUpcomingCycleMetrics } from "@/services/dashboard";
+import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, buildActiveWorkItems, computeUpcomingCycleMetrics } from "@/services/dashboard";
 
 // Issues in these states are considered resolved — used to filter terminal issues and relation targets.
 const TERMINAL_STATE_NAMES = /^(done|completed?|cancelled?|duplicate)$/i;
@@ -177,6 +178,8 @@ export const dashboardSync = inngest.createFunction(
         slackPresenceMessages as never[],
       );
 
+      const activeWorkRows = buildActiveWorkItems(openIssues as never[], engineers);
+
       await Promise.all([
         updateDashboardMetrics({
           ...prMetrics,
@@ -188,6 +191,7 @@ export const dashboardSync = inngest.createFunction(
         }),
         replaceBlockedItems(blockers),
         upsertTeamActivity(activity),
+        replaceActiveWork(activeWorkRows),
       ]);
     });
   }
