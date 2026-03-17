@@ -13,7 +13,7 @@
 | `team_config` | Config | Linear team, GitHub repos, Slack channels, stale PR threshold | Seed script |
 | `engineers` | Config | Unified identity: display name + GitHub + Linear + Slack IDs | Seed script |
 | `dashboard_metrics` | Cache | PR/ticket counts, trends (up/down/flat), last sync time | Inngest cron (15 min) |
-| `blocked_items` | Cache | Blocked tickets + stale PRs with owner, link, staleness | Inngest cron (15 min) |
+| `blocked_items` | Cache | Blocked tickets, stale PRs, and Slack signals with owner, link, AI summary | Inngest cron (15 min) |
 | `team_activity` | Cache | Per-engineer: open tickets, open PRs, last activity | Inngest cron (15 min) |
 | `weekly_reports` | AI Output | Generated 4-section summary JSON from Claude | Inngest summary fn |
 | `chat_sessions` | Chat | Conversation history for chatbot context retention | `/api/chat` route |
@@ -88,27 +88,33 @@ Aggregate delivery pulse numbers. Single row.
 | `tickets_completed_this_week` | integer | NO | Linear tickets moved to Done this week |
 | `tickets_completed_last_week` | integer | NO | Tickets completed previous week |
 | `ticket_trend` | text | NO | `'up'` \| `'down'` \| `'flat'` — CHECK constraint |
-| `blocked_count` | integer | NO | Total blocked items (tickets + stale PRs) |
+| `blocked_count` | integer | NO | Total blocked items (tickets + stale PRs + Slack) |
+| `upcoming_tickets_count` | integer | NO | Issue count in the next upcoming Linear cycle |
+| `upcoming_story_points` | integer | NO | Total story point estimates for the next cycle |
 | `synced_at` | timestamptz | NO | When cron last refreshed this row |
 
 ### `blocked_items`
 
-Blocked Linear tickets and stale GitHub PRs. Fully deleted and re-inserted each cron cycle.
+Blocked Linear tickets, stale GitHub PRs, and Slack blocker signals. Fully deleted and re-inserted each cron cycle.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid PK | NO | `gen_random_uuid()` |
-| `source` | text | NO | `'linear'` \| `'github'` — CHECK constraint |
-| `source_id` | text | NO | External ID (Linear issue UUID or GitHub PR number) |
-| `title` | text | NO | Ticket or PR title |
-| `identifier` | text | YES | Human-readable ID (e.g. `"ENG-42"` or `"PR #338"`) |
+| `source` | text | NO | `'linear'` \| `'github'` \| `'slack'` — CHECK constraint |
+| `source_id` | text | NO | External ID: Linear issue UUID, GitHub PR number (as string), or Slack message `ts` |
+| `title` | text | NO | Raw ticket/PR title or Slack message text (truncated to 120 chars) |
+| `identifier` | text | YES | Human-readable ID: `"SEV-16"`, `"#9"`, `"#channel-name"`, or `"slack"` |
 | `owner_name` | text | YES | Display name of assignee/author (resolved from `engineers`) |
 | `engineer_id` | uuid FK | YES | `→ engineers.id`. Nullable if engineer not yet mapped. |
-| `source_url` | text | NO | Direct link to the Linear ticket or GitHub PR |
+| `source_url` | text | NO | Direct link to the Linear ticket, GitHub PR, or Slack message permalink |
 | `blocked_reason` | text | YES | `'blocked_status'` \| `'stale_review'` \| `'low_activity'` — CHECK constraint |
-| `last_activity_at` | timestamptz | YES | When item last had activity (comment, commit, status change) |
-| `stale_hours` | integer | YES | Hours since last activity — precomputed for display |
+| `last_activity_at` | timestamptz | YES | When item last had activity (comment, commit, status change, Slack ts) |
+| `slack_context` | text | YES | Merged Slack message text(s) attached during deduplication (multiple joined with ` \| `) |
+| `ai_title` | text | YES | Claude-generated short title, max 60 chars, prefixed with identifier |
+| `description` | text | YES | Claude-generated one-sentence explanation, max 160 chars |
 | `synced_at` | timestamptz | NO | When cron wrote this row |
+
+> **Note:** `stale_hours` is NOT a stored column. It is computed at read time by `getBlockedItems()` in `src/repositories/blockers.ts` as `floor((now - last_activity_at) / 3_600_000)` and appended to each row before returning.
 
 **Index:** `idx_blocked_source` on `source`.
 
@@ -278,6 +284,8 @@ CREATE TABLE dashboard_metrics (
   tickets_completed_last_week integer NOT NULL DEFAULT 0,
   ticket_trend                text NOT NULL DEFAULT 'flat',
   blocked_count               integer NOT NULL DEFAULT 0,
+  upcoming_tickets_count      integer NOT NULL DEFAULT 0,
+  upcoming_story_points       integer NOT NULL DEFAULT 0,
   synced_at                   timestamptz NOT NULL DEFAULT now()
 );
 
@@ -297,12 +305,15 @@ CREATE TABLE blocked_items (
   source_url       text NOT NULL,
   blocked_reason   text,
   last_activity_at timestamptz,
-  stale_hours      integer,
+  slack_context    text,
+  ai_title         text,
+  description      text,
   synced_at        timestamptz NOT NULL DEFAULT now()
+  -- Note: stale_hours is NOT stored; computed at read time in getBlockedItems()
 );
 
 ALTER TABLE blocked_items
-  ADD CONSTRAINT chk_source CHECK (source IN ('linear','github')),
+  ADD CONSTRAINT chk_source CHECK (source IN ('linear','github','slack')),
   ADD CONSTRAINT chk_reason CHECK (
     blocked_reason IN ('blocked_status','stale_review','low_activity')
   );
@@ -359,8 +370,8 @@ CREATE INDEX idx_chat_updated ON chat_sessions(updated_at DESC);
 INSERT INTO dashboard_metrics (
   prs_merged_this_week, prs_merged_last_week, pr_trend,
   tickets_completed_this_week, tickets_completed_last_week, ticket_trend,
-  blocked_count
-) VALUES (0, 0, 'flat', 0, 0, 'flat', 0);
+  blocked_count, upcoming_tickets_count, upcoming_story_points
+) VALUES (0, 0, 'flat', 0, 0, 'flat', 0, 0, 0);
 ```
 
 ---
