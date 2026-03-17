@@ -131,16 +131,16 @@ export function AppSidebar() {
               <Image
                 src="/logo-white.svg"
                 alt={i.brand.name}
-                width={40}
-                height={40}
-                className="hidden size-10 dark:block"
+                width={36}
+                height={36}
+                className="hidden size-9 dark:block"
               />
               <Image
                 src="/logo-black.svg"
                 alt={i.brand.name}
-                width={40}
-                height={40}
-                className="block size-10 dark:hidden"
+                width={36}
+                height={36}
+                className="block size-9 dark:hidden"
               />
               <span className="truncate text-lg font-bold tracking-wide">
                 {i.brand.name}
