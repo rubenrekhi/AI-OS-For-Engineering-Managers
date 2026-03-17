@@ -1,21 +1,28 @@
 import { DashboardHeader } from "@/components/dashboard-header";
-import { WeeklyReport } from "@/components/summary/weekly-report";
-import { ReportSidebar } from "@/components/summary/report-sidebar";
+import { ReportList } from "@/components/summary/report-list";
+import { getAllWeeklyReports } from "@/repositories/reports";
 import { t } from "@/lib/i18n";
+import type { WeeklyReport } from "@/types/database";
 
 const i = t();
 
-export default function SummaryPage() {
+export default async function SummaryPage() {
+  let reports: WeeklyReport[] = [];
+
+  try {
+    reports = await getAllWeeklyReports();
+  } catch {
+    // Renders empty state
+  }
+
+  const lastCompleted = reports.find((r) => r.status === "completed");
+  const lastGeneratedAt = lastCompleted?.created_at ?? null;
+
   return (
     <>
       <DashboardHeader title={i.summary.title} />
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_340px]">
-          <WeeklyReport />
-          <div className="sticky top-6">
-            <ReportSidebar />
-          </div>
-        </div>
+        <ReportList reports={reports} lastGeneratedAt={lastGeneratedAt} />
       </div>
     </>
   );

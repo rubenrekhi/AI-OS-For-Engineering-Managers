@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Calendar, Clock, History } from "lucide-react";
+import { Calendar } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -18,8 +19,6 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { GenerateButton } from "./generate-button";
 import { t } from "@/lib/i18n";
 
@@ -35,127 +34,126 @@ const days = [
   "Sunday",
 ];
 
-const reportHistory = [
-  { label: "Week of Mar 7", id: "rpt-002" },
-  { label: "Week of Feb 28", id: "rpt-003" },
-  { label: "Week of Feb 21", id: "rpt-004" },
-  { label: "Week of Feb 14", id: "rpt-005" },
-];
+function formatLastGenerated(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const isToday =
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear();
 
-export function ReportSidebar() {
+  const time = d.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (isToday) return `Today at ${time}`;
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    d.getDate() === yesterday.getDate() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getFullYear() === yesterday.getFullYear();
+
+  if (isYesterday) return `Yesterday at ${time}`;
+
+  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${time}`;
+}
+
+interface ReportActionsProps {
+  lastGeneratedAt: string | null;
+}
+
+export function ReportActions({ lastGeneratedAt }: ReportActionsProps) {
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [day, setDay] = useState("Friday");
   const [channel, setChannel] = useState(["slack"]);
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center gap-2">
-            <Calendar className="size-4 text-primary" />
-            <CardTitle className="text-sm">
-              {i.summary.deliverySchedule}
-            </CardTitle>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-semibold tracking-wider text-muted-foreground">
-              {i.summary.dayOfWeek}
-            </label>
-            <Select value={day} onValueChange={(v) => { if (v) setDay(v); }}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {days.map((d) => (
-                  <SelectItem key={d} value={d}>
-                    {d}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-semibold tracking-wider text-muted-foreground">
-              {i.summary.time}
-            </label>
-            <Input type="time" defaultValue="09:00" />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-semibold tracking-wider text-muted-foreground">
-              {i.summary.deliveryChannel}
-            </label>
-            <ToggleGroup
-              value={channel}
-              onValueChange={(v) => {
-                if (v.length > 0) setChannel([v[v.length - 1]]);
-              }}
-              className="w-full"
-            >
-              <ToggleGroupItem value="slack" className="flex-1">
-                {i.summary.slackDm}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="email" className="flex-1">
-                {i.summary.email}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-
-          <Button variant="default" size="sm" className="w-full">
-            {i.summary.saveSchedule}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center gap-2">
-            <Clock className="size-4 text-primary" />
-            <CardTitle className="text-sm">{i.summary.onDemand}</CardTitle>
-          </div>
-          <CardDescription className="text-xs">
-            {i.summary.onDemandDescription}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <GenerateButton />
-          <Separator />
-          <div>
-            <p className="text-[10px] font-semibold tracking-wider text-muted-foreground">
+    <>
+      <div className="flex items-center gap-3">
+        {lastGeneratedAt && (
+          <div className="flex flex-col items-end">
+            <span className="text-[10px] font-semibold tracking-wider text-muted-foreground">
               {i.summary.lastGenerated}
-            </p>
-            <p className="mt-0.5 text-sm">Today at 9:02 AM</p>
+            </span>
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
+              {formatLastGenerated(lastGeneratedAt)}
+            </span>
           </div>
-        </CardContent>
-      </Card>
+        )}
+        <GenerateButton />
+        <Button variant="outline" size="sm" onClick={() => setScheduleOpen(true)}>
+          <Calendar className="size-3.5" />
+          {i.summary.deliverySchedule}
+        </Button>
+      </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center gap-2">
-            <History className="size-4 text-primary" />
-            <CardTitle className="text-sm">
-              {i.summary.reportHistory}
-            </CardTitle>
-          </div>
-        </CardHeader>
-        <CardContent className="px-0 pb-0">
-          {reportHistory.map((entry, idx) => (
-            <div
-              key={entry.id}
-              className={`flex items-center justify-between px-5 py-2.5 ${idx < reportHistory.length - 1 ? "border-b" : ""}`}
-            >
-              <span className="text-sm text-muted-foreground">
-                {entry.label}
-              </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs">
-                {i.summary.view}
-              </Button>
+      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calendar className="size-4 text-primary" />
+              {i.summary.deliverySchedule}
+            </DialogTitle>
+            <DialogDescription>
+              {i.summary.deliveryScheduleDescription}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold tracking-wider text-muted-foreground">
+                {i.summary.dayOfWeek}
+              </label>
+              <Select value={day} onValueChange={(v) => { if (v) setDay(v); }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {days.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          ))}
-        </CardContent>
-      </Card>
-    </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold tracking-wider text-muted-foreground">
+                {i.summary.time}
+              </label>
+              <Input type="time" defaultValue="09:00" />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold tracking-wider text-muted-foreground">
+                {i.summary.deliveryChannel}
+              </label>
+              <ToggleGroup
+                value={channel}
+                onValueChange={(v) => {
+                  if (v.length > 0) setChannel([v[v.length - 1]]);
+                }}
+                className="w-full"
+              >
+                <ToggleGroupItem value="slack" className="flex-1">
+                  {i.summary.slackDm}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="email" className="flex-1">
+                  {i.summary.email}
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+
+            <Button variant="default" size="sm" className="w-full">
+              {i.summary.saveSchedule}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+    </>
   );
 }

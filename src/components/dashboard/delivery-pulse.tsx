@@ -4,7 +4,6 @@ import {
   GitPullRequest,
   AlertTriangle,
   Star,
-  FileText,
 } from "lucide-react";
 import {
   Card,
@@ -14,7 +13,7 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Button } from "@/components/ui/button";
+import { GenerateButton } from "@/components/summary/generate-button";
 import { t } from "@/lib/i18n";
 import type { DashboardMetrics, TeamActivity } from "@/types/database";
 import type { BlockedItemWithStaleness } from "@/repositories/blockers";
@@ -94,10 +93,7 @@ export function DeliveryPulse({ metrics, blockers, activity }: DeliveryPulseProp
           </div>
         ))}
         <Separator />
-        <Button variant="default" size="sm" className="w-full">
-          <FileText className="size-3.5" />
-          {i.dashboard.generateWeeklyReport}
-        </Button>
+        <GenerateButton className="w-full" />
       </CardContent>
     </Card>
   );
