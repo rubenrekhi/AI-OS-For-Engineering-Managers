@@ -40,7 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { t } from "@/lib/i18n";
-import type { TeamActivity as TeamActivityData } from "@/types/database";
+import type { ActiveWorkItem, TeamActivity as TeamActivityData } from "@/types/database";
 import type { BlockedItemWithStaleness } from "@/repositories/blockers";
 import { TeamMemberCardModal } from "./team-member-card-modal";
 
@@ -56,6 +56,7 @@ interface TeamActivityProps {
   blockedEngineerIds: string[];
   blockers: BlockedItemWithStaleness[];
   teamName: string;
+  activeWork: ActiveWorkItem[];
 }
 
 function getInitials(name: string) {
@@ -92,7 +93,7 @@ function filterMembers(members: EnrichedMember[], filter: string, blockedIds: Se
   }
 }
 
-export function TeamActivity({ members, blockedEngineerIds, blockers, teamName }: TeamActivityProps) {
+export function TeamActivity({ members, blockedEngineerIds, blockers, teamName, activeWork }: TeamActivityProps) {
   const [filter, setFilter] = useState(["all"]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -338,6 +339,7 @@ export function TeamActivity({ members, blockedEngineerIds, blockers, teamName }
         onOpenChange={(open) => { if (!open) setSelectedMember(null); }}
         blockers={blockers}
         teamName={teamName}
+        activeWork={activeWork}
       />
     </Card>
   );
