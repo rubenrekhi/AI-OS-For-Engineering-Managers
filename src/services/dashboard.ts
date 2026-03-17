@@ -1,4 +1,4 @@
-import type { DashboardMetrics, Engineer, TeamActivity } from "@/types/database";
+import type { ActiveWorkItem, DashboardMetrics, Engineer, TeamActivity } from "@/types/database";
 import { resolveEngineerByGithub, resolveEngineerByLinear, resolveEngineerBySlack } from "./engineers";
 import { getWeekBounds, getLastWeekBounds } from "@/utils/dates";
 
@@ -43,6 +43,7 @@ export interface RawPR {
   merged_at: string | null;
   updated_at: string;
   user?: { login: string };
+  requested_reviewers?: { login: string }[];
 }
 
 export interface RawIssue {
@@ -167,6 +168,7 @@ export function buildTeamActivity(
       display_name: eng.display_name,
       open_tickets: 0,
       open_prs: 0,
+      pending_reviews: 0,
       last_activity_at: null,
       last_activity_source: null,
     });
@@ -190,8 +192,16 @@ export function buildTeamActivity(
     const eng = resolveEngineerByGithub(pr.user.login, engineers);
     if (!eng) continue;
     map.get(eng.id)!.open_prs++;
-    // updated_at is intentionally not used for last_activity_at — it reflects CI runs,
-    // reviewer comments, and other non-author actions, not the PR author's own activity.
+  }
+
+  for (const pr of openPRs) {
+    if (!pr.requested_reviewers) continue;
+    for (const reviewer of pr.requested_reviewers) {
+      if (!reviewer.login) continue;
+      const eng = resolveEngineerByGithub(reviewer.login, engineers);
+      if (!eng) continue;
+      map.get(eng.id)!.pending_reviews++;
+    }
   }
 
   for (const issue of openIssues) {
@@ -249,6 +259,39 @@ export function buildTeamActivity(
   }
 
   return Array.from(map.values());
+}
+
+interface RawLinearIssueForWork {
+  id: string;
+  identifier: string;
+  title: string;
+  url?: string;
+  state?: { name: string };
+  assignee?: { id: string };
+}
+
+export function buildActiveWorkItems(
+  openIssues: RawLinearIssueForWork[],
+  engineers: Engineer[],
+): Omit<ActiveWorkItem, 'id' | 'synced_at'>[] {
+  const rows: Omit<ActiveWorkItem, 'id' | 'synced_at'>[] = [];
+
+  for (const issue of openIssues) {
+    if (!issue.assignee?.id) continue;
+    const eng = resolveEngineerByLinear(issue.assignee.id, engineers);
+    if (!eng) continue;
+    rows.push({
+      engineer_id: eng.id,
+      source: 'linear',
+      source_id: issue.id,
+      identifier: issue.identifier,
+      title: issue.title,
+      status_slug: issue.state?.name ?? 'Unknown',
+      source_url: issue.url ?? null,
+    });
+  }
+
+  return rows;
 }
 
 export function enrichMetrics(data: DashboardMetrics): DashboardMetrics & {

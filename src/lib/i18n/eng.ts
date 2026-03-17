@@ -242,7 +242,7 @@ const eng = {
     noReportsGenerated: "No reports generated yet",
     reportHistory: "Report History",
     view: "View",
-    // Report list
+
     noReportsYet: "No reports yet",
     noReportsYetDescription: "Generate your first weekly report to get started.",
     noReportsMatch: "No reports match your filters.",
@@ -252,15 +252,15 @@ const eng = {
     clearFilters: "Clear filters",
     clearDates: "Clear dates",
     reset: "Reset",
-    // Status labels
+
     statusCompleted: "Completed",
     statusGenerating: "Generating",
     statusFailed: "Failed",
-    // Risk labels
+
     highRisk: "High Risk",
     mediumRisk: "Medium Risk",
     noRisk: "No Risk",
-    // Table headers
+
     colCreated: "Created",
     colShipped: "Shipped",
     colBlocked: "Blocked",
@@ -269,9 +269,25 @@ const eng = {
     colWeek: "Week",
     colStatus: "Status",
     colTime: "Time",
-    // Report count
+
     reportCount: (filtered: number, total: number) =>
       `${filtered} of ${total} ${total === 1 ? "report" : "reports"}`,
+
+    backToReports: "All Reports",
+    reportNotFound: "Report not found",
+    reportNotFoundDescription: "This report doesn't exist or hasn't finished generating yet.",
+    shipped: "Shipped",
+    blocked: "Blocked",
+    risks: "Risks",
+    priorities: "Priorities",
+    generatedIn: "Generated in",
+    model: "Model",
+    noItems: "None",
+    evidence: "Evidence",
+    rationale: "Rationale",
+    reason: "Reason",
+    staleFor: "Stale for",
+    hours: "hours",
   },
 } as const;
 

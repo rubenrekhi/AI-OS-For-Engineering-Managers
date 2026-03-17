@@ -63,6 +63,7 @@ export interface TeamActivity {
   display_name: string;
   open_tickets: number;
   open_prs: number;
+  pending_reviews: number;
   last_activity_at: string | null;
   last_activity_source: 'linear' | 'github' | 'slack' | null;
   synced_at: string;
@@ -112,6 +113,25 @@ export interface Priority {
   title: string;
   rationale: string;
   sourceUrl?: string;
+}
+
+export interface UserPreferences {
+  id: number;
+  theme_mode: 'light' | 'dark' | 'system';
+  accent_color: string;
+  updated_at: string;
+}
+
+export interface ActiveWorkItem {
+  id: string;
+  engineer_id: string;
+  source: 'linear';
+  source_id: string;
+  identifier: string;
+  title: string;
+  status_slug: string;
+  source_url: string | null;
+  synced_at: string;
 }
 
 export interface ChatSession {

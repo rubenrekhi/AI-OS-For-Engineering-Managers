@@ -126,7 +126,7 @@ export function BlockersList({ blockers }: BlockersListProps) {
             </Badge>
           </div>
           {hasMore && (
-            <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
               {i.dashboard.viewAll}
             </Button>
           )}

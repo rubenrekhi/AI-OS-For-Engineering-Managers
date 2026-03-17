@@ -10,7 +10,8 @@ import { enrichMetrics, enrichTeamActivity } from "@/services/dashboard";
 import { getBlockedItems, type BlockedItemWithStaleness } from "@/repositories/blockers";
 import { getTeamConfig } from "@/repositories/team";
 import { getTeamActivity } from "@/repositories/activity";
-import type { DashboardMetrics, TeamActivity as TeamActivityType } from "@/types/database";
+import { getAllActiveWork } from "@/repositories/active-work";
+import type { ActiveWorkItem, DashboardMetrics, TeamActivity as TeamActivityType } from "@/types/database";
 
 const i = t();
 
@@ -41,20 +42,23 @@ export default async function DashboardPage() {
   let metrics: EnrichedMetrics | null = null;
   let blockers: BlockedItemWithStaleness[] = [];
   let activity: TeamActivityType[] = [];
+  let activeWork: ActiveWorkItem[] = [];
   let subtitle = getCurrentWeekRange();
   let teamName = "Team";
 
   try {
-    const [rawMetrics, b, config, a] = await Promise.all([
+    const [rawMetrics, b, config, a, aw] = await Promise.all([
       getDashboardMetrics(),
       getBlockedItems(),
       getTeamConfig(),
       getTeamActivity(),
+      getAllActiveWork(),
     ]);
 
     metrics = enrichMetrics(rawMetrics);
     blockers = b;
     activity = a;
+    activeWork = aw;
     teamName = config.linear_team_name ?? "Team";
     subtitle = i.dashboard.subtitle(teamName, getCurrentWeekRange());
     const stalePrs = blockers.filter((item) => item.source === "github");
@@ -140,6 +144,7 @@ export default async function DashboardPage() {
             blockedEngineerIds={[...new Set(blockers.filter((b) => b.engineer_id).map((b) => b.engineer_id!))]}
             blockers={blockers}
             teamName={teamName}
+            activeWork={activeWork}
           />
         </div>
       </div>

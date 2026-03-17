@@ -68,6 +68,7 @@ export async function GET() {
           owner: config.github_org,
           repo,
           since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+          per_page: 100,
         }, entityId).then((r) => (r as { data?: { commits?: unknown[] } }).data?.commits ?? [])
       )
     ).then((byRepo) => byRepo.flat()),

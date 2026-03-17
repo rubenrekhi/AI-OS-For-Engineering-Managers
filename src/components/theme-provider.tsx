@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 
 const ACCENT_PRESETS = [
   { label: "Grey", value: "oklch(0.55 0 0)" },
@@ -31,30 +31,74 @@ export function useTheme() {
   return ctx;
 }
 
+function applyAccentToDom(labelOrHex: string) {
+  const preset = ACCENT_PRESETS.find((p) => p.label === labelOrHex);
+  const value = preset ? preset.value : labelOrHex;
+  document.documentElement.style.setProperty("--accent-base", value);
+}
+
+function applyModeToDom(mode: ThemeMode) {
+  if (mode === "system") {
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.classList.toggle("dark", prefersDark);
+  } else {
+    document.documentElement.classList.toggle("dark", mode === "dark");
+  }
+}
+
+async function savePreferences(theme_mode: ThemeMode, accent_color: string) {
+  await fetch("/api/preferences", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ theme_mode, accent_color }),
+  });
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setMode] = useState<ThemeMode>("dark");
+  const [mode, setModeState] = useState<ThemeMode>("dark");
   const [accentLabel, setAccentLabel] = useState("Grey");
 
+  // Load saved preferences on mount
   useEffect(() => {
-    if (mode === "system") {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.classList.toggle("dark", prefersDark);
-    } else {
-      document.documentElement.classList.toggle("dark", mode === "dark");
-    }
+    fetch("/api/preferences")
+      .then((r) => r.json())
+      .then((prefs) => {
+        if (prefs.theme_mode) {
+          setModeState(prefs.theme_mode);
+          applyModeToDom(prefs.theme_mode);
+        }
+        if (prefs.accent_color) {
+          setAccentLabel(prefs.accent_color);
+          applyAccentToDom(prefs.accent_color);
+        }
+      })
+      .catch(() => {
+        // Fall back to defaults if the fetch fails
+      });
+  }, []);
+
+  useEffect(() => {
+    applyModeToDom(mode);
   }, [mode]);
 
-  function setAccent(label: string) {
+  const setMode = useCallback((newMode: ThemeMode) => {
+    setModeState(newMode);
+    savePreferences(newMode, accentLabel);
+  }, [accentLabel]);
+
+  const setAccent = useCallback((label: string) => {
     const preset = ACCENT_PRESETS.find((p) => p.label === label);
     if (!preset) return;
     setAccentLabel(label);
-    document.documentElement.style.setProperty("--accent-base", preset.value);
-  }
+    applyAccentToDom(label);
+    savePreferences(mode, label);
+  }, [mode]);
 
-  function setAccentCustom(hex: string) {
+  const setAccentCustom = useCallback((hex: string) => {
     setAccentLabel("Custom");
-    document.documentElement.style.setProperty("--accent-base", hex);
-  }
+    applyAccentToDom(hex);
+    savePreferences(mode, hex);
+  }, [mode]);
 
   return (
     <ThemeContext.Provider
