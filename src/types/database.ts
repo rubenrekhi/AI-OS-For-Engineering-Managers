@@ -63,6 +63,7 @@ export interface TeamActivity {
   display_name: string;
   open_tickets: number;
   open_prs: number;
+  pending_reviews: number;
   last_activity_at: string | null;
   last_activity_source: 'linear' | 'github' | 'slack' | null;
   synced_at: string;

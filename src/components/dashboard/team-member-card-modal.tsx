@@ -103,7 +103,7 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
   const codeCompletable = getCompletable(CODE_CAPACITY_PER_WEEK);
 
   // Review capacity: 14 reviews/week, scaled by days remaining
-  const pendingReviews = member.open_prs;
+  const pendingReviews = member.pending_reviews;
   const reviewCompletable = getCompletable(REVIEW_CAPACITY_PER_WEEK);
 
   const workItems: ActiveWorkItem[] = [];
