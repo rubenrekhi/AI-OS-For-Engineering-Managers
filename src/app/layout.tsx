@@ -15,6 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Sevino",
   description: "Sevino — Engineering Manager Intelligence Platform",
+  icons: {
+    icon: "/black-bg.jpg",
+  },
 };
 
 export default function RootLayout({
