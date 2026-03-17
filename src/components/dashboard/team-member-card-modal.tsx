@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
-import type { TeamActivity } from "@/types/database";
+import type { ActiveWorkItem, EngineerDailyActivity, TeamActivity } from "@/types/database";
 import type { BlockedItemWithStaleness } from "@/repositories/blockers";
 
 const i = t();
@@ -25,6 +25,8 @@ interface TeamMemberCardModalProps {
   onOpenChange: (open: boolean) => void;
   blockers: BlockedItemWithStaleness[];
   teamName: string;
+  activeWork: ActiveWorkItem[];
+  weekActivity: EngineerDailyActivity[];
 }
 
 function getInitials(name: string) {
@@ -67,14 +69,6 @@ function getCompletable(capacity: number): number {
 
 // --- Mock data generation based on real member data ---
 
-interface ActiveWorkItem {
-  source: "linear" | "github";
-  identifier: string;
-  title: string;
-  status: string;
-  statusColor: "default" | "warning" | "muted";
-}
-
 interface MemberDetail {
   team: string;
   codeCapacity: {
@@ -90,66 +84,17 @@ interface MemberDetail {
     reviewCapacity: number;
     status: "Over capacity" | "On track" | "At risk";
   };
-  activeWork: ActiveWorkItem[];
-  weekActivity: number[];
 }
 
 function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
-  // Generate deterministic mock data seeded by engineer_id
   const seed = member.engineer_id.charCodeAt(0) + member.engineer_id.charCodeAt(1);
 
-  // Code capacity: 4 tickets/week, scaled by days remaining
   const assigned = member.open_tickets;
   const codeCompletable = getCompletable(CODE_CAPACITY_PER_WEEK);
 
   // Review capacity: 14 reviews/week, scaled by days remaining
-  const pendingReviews = member.open_prs;
+  const pendingReviews = member.pending_reviews;
   const reviewCompletable = getCompletable(REVIEW_CAPACITY_PER_WEEK);
-
-  const workItems: ActiveWorkItem[] = [];
-  const linearStatuses = ["In review", "In progress", "Todo", "Done"];
-  const githubStatuses = ["Open", "Draft", "Stale 2.5d", "Merged"];
-  const linearTitles = [
-    "Rate limiting middleware for API routes",
-    "Refactor session token storage layer",
-    "Add pagination to dashboard endpoints",
-    "Migrate auth to PKCE flow",
-    "Implement webhook retry logic",
-  ];
-  const githubTitles = [
-    "feat: add rate limiting to webhook endpoint",
-    "fix: resolve token refresh race condition",
-    "chore: upgrade dependencies to latest",
-    "feat: add team member profile modal",
-    "fix: correct timezone offset in reports",
-  ];
-
-  for (let idx = 0; idx < Math.min(assigned, 3); idx++) {
-    const isGithub = idx % 2 === 1;
-    const statusIdx = (seed + idx) % 4;
-    if (isGithub) {
-      workItems.push({
-        source: "github",
-        identifier: `PR-${200 + ((seed + idx) % 100)}`,
-        title: githubTitles[(seed + idx) % githubTitles.length],
-        status: githubStatuses[statusIdx],
-        statusColor: statusIdx === 2 ? "warning" : "default",
-      });
-    } else {
-      workItems.push({
-        source: "linear",
-        identifier: `LIN-${400 + ((seed + idx) % 100)}`,
-        title: linearTitles[(seed + idx) % linearTitles.length],
-        status: linearStatuses[statusIdx],
-        statusColor: "default",
-      });
-    }
-  }
-
-  const weekActivity = Array.from({ length: 5 }, (_, idx) => {
-    const val = ((seed * (idx + 1)) % 7) + 1;
-    return val;
-  });
 
   return {
     team: teamName,
@@ -166,8 +111,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
       reviewCapacity: REVIEW_CAPACITY_PER_WEEK,
       status: pendingReviews > reviewCompletable ? "Over capacity" : "On track",
     },
-    activeWork: workItems,
-    weekActivity,
   };
 }
 
@@ -223,11 +166,6 @@ function CapacityBar({
             style={{ left: `${filledPct}%`, width: `${overflowPct}%` }}
           />
         )}
-        {/* Capacity marker */}
-        <div
-          className="absolute top-0 h-full w-px bg-muted-foreground/40"
-          style={{ left: `${capacityPct}%` }}
-        />
       </div>
       <div className="flex justify-between text-[10px] text-muted-foreground">
         <span>0</span>
@@ -251,12 +189,18 @@ function WeekChart({ data }: { data: number[] }) {
   return (
     <div className="flex items-end justify-between gap-2 h-16">
       {data.map((val, idx) => (
-        <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1">
+        <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1 group cursor-default">
           <div className="w-full flex items-end justify-center h-10">
             <div
-              className="w-full max-w-8 rounded-sm bg-primary/30"
+              className="relative w-full max-w-8 rounded-sm bg-primary/30 group-hover:bg-orange-400 transition-colors"
               style={{ height: `${(val / maxVal) * 100}%`, minHeight: val > 0 ? 4 : 0 }}
-            />
+            >
+              {val > 0 && (
+                <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-medium opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                  {Math.round(val * 100)}%
+                </span>
+              )}
+            </div>
           </div>
           <span className="text-[10px] text-muted-foreground">{days[idx]}</span>
         </div>
@@ -290,10 +234,20 @@ export function TeamMemberCardModal({
   onOpenChange,
   blockers,
   teamName,
+  activeWork,
+  weekActivity,
 }: TeamMemberCardModalProps) {
   if (!member) return null;
 
+  const weekScores = [0, 0, 0, 0, 0];
+  for (const row of weekActivity) {
+    if (row.engineer_id !== member.engineer_id) continue;
+    const day = new Date(row.date + "T00:00:00Z").getUTCDay();
+    if (day >= 1 && day <= 5) weekScores[day - 1] = Number(row.score);
+  }
+
   const detail = getMockDetail(member, teamName);
+  const engineerWork = activeWork.filter((w) => w.engineer_id === member.engineer_id);
   const memberBlockers = blockers.filter((b) => b.engineer_id === member.engineer_id);
   const firstName = member.display_name.split(" ")[0];
 
@@ -386,35 +340,42 @@ export function TeamMemberCardModal({
           <h3 className="text-sm font-semibold mb-2">
             {i.memberCard.activeWork}
           </h3>
-          <div className="space-y-1.5">
-            {detail.activeWork.map((item) => (
-              <div
-                key={item.identifier}
-                className="flex items-center gap-2 rounded-lg border p-2.5"
-              >
-                <Badge
-                  variant={
-                    item.source === "linear" ? "default" : "secondary"
-                  }
-                  className="text-[10px] h-4 px-1.5 shrink-0"
-                >
-                  {item.source === "linear" ? "Linear" : "GitHub"}
-                </Badge>
-                <span className="text-xs text-muted-foreground font-mono shrink-0">
-                  {item.identifier}
-                </span>
-                <span className="text-xs truncate flex-1">{item.title}</span>
-                <span
-                  className={`text-[10px] shrink-0 ${
-                    item.statusColor === "warning"
-                      ? "text-red-500"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {item.status}
-                </span>
-              </div>
-            ))}
+          <div className="space-y-1.5 max-h-[176px] overflow-y-auto">
+            {engineerWork.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No active tickets.</p>
+            ) : (
+              engineerWork.map((item) => {
+                const inner = (
+                  <>
+                    <Badge variant="default" className="text-[10px] h-4 px-1.5 shrink-0">
+                      Linear
+                    </Badge>
+                    <span className="text-xs text-muted-foreground font-mono shrink-0">
+                      {item.identifier}
+                    </span>
+                    <span className="text-xs truncate flex-1">{item.title}</span>
+                    <span className="text-[10px] shrink-0 text-muted-foreground">
+                      {item.status_slug}
+                    </span>
+                  </>
+                );
+                return item.source_url ? (
+                  <a
+                    key={item.id}
+                    href={item.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded-lg border p-2.5 hover:bg-muted/50 transition-colors"
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <div key={item.id} className="flex items-center gap-2 rounded-lg border p-2.5">
+                    {inner}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -423,7 +384,7 @@ export function TeamMemberCardModal({
           <h3 className="text-sm font-semibold mb-3">
             {i.memberCard.activityThisWeek}
           </h3>
-          <WeekChart data={detail.weekActivity} />
+          <WeekChart data={weekScores} />
         </div>
 
         {/* Blockers */}

@@ -70,6 +70,7 @@ type DirectToolParams = {
     owner: string;
     repo: string;
     since?: string; // ISO 8601 — only commits after this date
+    per_page?: number;
   };
   GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST: {
     owner: string;

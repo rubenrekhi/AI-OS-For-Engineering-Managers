@@ -34,16 +34,14 @@ export function getDayUTCBounds(dateStr: string): { start: Date; end: Date } {
 
 // Returns the date strings to upsert on each 15-min sync.
 // - Always includes today.
-// - Also includes yesterday during the 15-min grace window after midnight UTC,
-//   UNLESS today is Monday (Sunday = last week, not this week).
+// - Also includes yesterday on non-Mondays (the 48h data window always covers it),
+//   so a day is never stuck at 0 if the first sync ran before engineers worked.
+//   Monday is excluded because yesterday would be Sunday (last week).
 export function getDaysToUpdate(now: Date): string[] {
   const today = toUTCDateString(now);
   const isMonday = now.getUTCDay() === 1;
-  const midnightUTC = new Date(now);
-  midnightUTC.setUTCHours(0, 0, 0, 0);
-  const inGrace = now.getTime() - midnightUTC.getTime() < 15 * 60 * 1000;
 
-  if (!isMonday && inGrace) {
+  if (!isMonday) {
     const yesterday = new Date(now);
     yesterday.setUTCDate(now.getUTCDate() - 1);
     return [toUTCDateString(yesterday), today];

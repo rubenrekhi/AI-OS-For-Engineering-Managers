@@ -4,9 +4,10 @@ import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateDashboardMetrics } from "@/repositories/metrics";
 import { replaceBlockedItems } from "@/repositories/blockers";
 import { upsertTeamActivity } from "@/repositories/activity";
+import { replaceActiveWork } from "@/repositories/active-work";
 import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/services/blockers";
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
-import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, computeUpcomingCycleMetrics } from "@/services/dashboard";
+import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, buildActiveWorkItems, computeUpcomingCycleMetrics } from "@/services/dashboard";
 import { computeEngineerDailyScores } from "@/services/engineers";
 import { upsertDailyActivity, seedWeekDays } from "@/repositories/engineerDailyActivity";
 import { getDaysToUpdate, getDayUTCBounds, getWeekdaysUTC, getWeekBounds } from "@/utils/dates";
@@ -102,6 +103,7 @@ export const dashboardSync = inngest.createFunction(
               owner: config.github_org,
               repo,
               since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+              per_page: 100,
             }, entityId).then(
               (r) => (r as { data?: { commits?: unknown[] } }).data?.commits ?? []
             )
@@ -206,6 +208,8 @@ export const dashboardSync = inngest.createFunction(
         );
       }
 
+      const activeWorkRows = buildActiveWorkItems(openIssues as never[], engineers);
+
       await Promise.all([
         updateDashboardMetrics({
           ...prMetrics,
@@ -217,6 +221,7 @@ export const dashboardSync = inngest.createFunction(
         }),
         replaceBlockedItems(blockers),
         upsertTeamActivity(activity),
+        replaceActiveWork(activeWorkRows),
       ]);
     });
   }
