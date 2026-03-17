@@ -223,11 +223,6 @@ function CapacityBar({
             style={{ left: `${filledPct}%`, width: `${overflowPct}%` }}
           />
         )}
-        {/* Capacity marker */}
-        <div
-          className="absolute top-0 h-full w-px bg-muted-foreground/40"
-          style={{ left: `${capacityPct}%` }}
-        />
       </div>
       <div className="flex justify-between text-[10px] text-muted-foreground">
         <span>0</span>
