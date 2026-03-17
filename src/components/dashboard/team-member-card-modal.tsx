@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ExternalLink, AlertTriangle } from "lucide-react";
 import {
@@ -12,7 +13,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
-import type { TeamActivity } from "@/types/database";
+import type { TeamActivity, EngineerDailyActivity } from "@/types/database";
 import type { BlockedItemWithStaleness } from "@/repositories/blockers";
 
 const i = t();
@@ -91,7 +92,6 @@ interface MemberDetail {
     status: "Over capacity" | "On track" | "At risk";
   };
   activeWork: ActiveWorkItem[];
-  weekActivity: number[];
 }
 
 function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
@@ -146,11 +146,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
     }
   }
 
-  const weekActivity = Array.from({ length: 5 }, (_, idx) => {
-    const val = ((seed * (idx + 1)) % 7) + 1;
-    return val;
-  });
-
   return {
     team: teamName,
     codeCapacity: {
@@ -167,7 +162,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
       status: pendingReviews > reviewCompletable ? "Over capacity" : "On track",
     },
     activeWork: workItems,
-    weekActivity,
   };
 }
 
@@ -291,6 +285,25 @@ export function TeamMemberCardModal({
   blockers,
   teamName,
 }: TeamMemberCardModalProps) {
+  const [weekScores, setWeekScores] = useState<number[]>([0, 0, 0, 0, 0]);
+
+  useEffect(() => {
+    if (!open || !member) return;
+    setWeekScores([0, 0, 0, 0, 0]);
+    fetch("/api/dashboard/engineer-activity")
+      .then((r) => r.json())
+      .then((rows: EngineerDailyActivity[]) => {
+        const scores: number[] = [0, 0, 0, 0, 0];
+        for (const row of rows) {
+          if (row.engineer_id !== member.engineer_id) continue;
+          const day = new Date(row.date + "T00:00:00Z").getUTCDay(); // 1=Mon…5=Fri
+          if (day >= 1 && day <= 5) scores[day - 1] = row.score;
+        }
+        setWeekScores(scores);
+      })
+      .catch(() => {}); // silently keep zeros on error
+  }, [open, member?.engineer_id]);
+
   if (!member) return null;
 
   const detail = getMockDetail(member, teamName);
@@ -423,7 +436,7 @@ export function TeamMemberCardModal({
           <h3 className="text-sm font-semibold mb-3">
             {i.memberCard.activityThisWeek}
           </h3>
-          <WeekChart data={detail.weekActivity} />
+          <WeekChart data={weekScores} />
         </div>
 
         {/* Blockers */}
