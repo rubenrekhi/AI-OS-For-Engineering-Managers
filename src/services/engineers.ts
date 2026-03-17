@@ -1,5 +1,5 @@
 import type { Engineer } from "@/types/database";
-import type { RawPR, RawCommit, RawReview, RawPRComment, RawIssueComment, RawSlackMessage, RawIssue } from "./dashboard";
+import type { RawPR, RawCommit, RawReview, RawPRComment, RawIssueComment, RawSlackMessage, RawIssue } from "@/types/services";
 
 export function resolveEngineerByGithub(
   githubUsername: string,
