@@ -19,3 +19,43 @@ export function getLastWeekBounds(): { start: Date; end: Date } {
   lastWeek.setUTCDate(lastWeek.getUTCDate() - 7);
   return getWeekBounds(lastWeek);
 }
+
+// Returns "YYYY-MM-DD" for a given Date (UTC).
+export function toUTCDateString(d: Date): string {
+  return d.toISOString().split('T')[0];
+}
+
+// Returns midnight-to-23:59:59.999 UTC bounds for the given "YYYY-MM-DD" string.
+export function getDayUTCBounds(dateStr: string): { start: Date; end: Date } {
+  const start = new Date(`${dateStr}T00:00:00.000Z`);
+  const end = new Date(`${dateStr}T23:59:59.999Z`);
+  return { start, end };
+}
+
+// Returns the date strings to upsert on each 15-min sync.
+// - Always includes today.
+// - Also includes yesterday during the 15-min grace window after midnight UTC,
+//   UNLESS today is Monday (Sunday = last week, not this week).
+export function getDaysToUpdate(now: Date): string[] {
+  const today = toUTCDateString(now);
+  const isMonday = now.getUTCDay() === 1;
+  const midnightUTC = new Date(now);
+  midnightUTC.setUTCHours(0, 0, 0, 0);
+  const inGrace = now.getTime() - midnightUTC.getTime() < 15 * 60 * 1000;
+
+  if (!isMonday && inGrace) {
+    const yesterday = new Date(now);
+    yesterday.setUTCDate(now.getUTCDate() - 1);
+    return [toUTCDateString(yesterday), today];
+  }
+  return [today];
+}
+
+// Returns "YYYY-MM-DD" strings for Mon–Fri of the week containing the given Monday.
+export function getWeekdaysUTC(monday: Date): string[] {
+  return Array.from({ length: 5 }, (_, i) => {
+    const d = new Date(monday);
+    d.setUTCDate(monday.getUTCDate() + i);
+    return toUTCDateString(d);
+  });
+}

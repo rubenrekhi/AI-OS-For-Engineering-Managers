@@ -135,3 +135,11 @@ export interface ChatMessage {
   toolCalls?: object[];
   sources?: string[];
 }
+
+export interface EngineerDailyActivity {
+  id: string;
+  engineer_id: string;
+  date: string;       // "YYYY-MM-DD" UTC
+  score: number;      // 0.0–1.0
+  synced_at: string;
+}
