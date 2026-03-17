@@ -365,7 +365,7 @@ export function TeamMemberCardModal({
                     href={item.source_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 rounded-lg border p-2.5 hover:bg-muted/50 transition-colors"
+                    className="flex items-center gap-2 rounded-lg border p-2.5 outline-none ring-0 hover:bg-muted/50 transition-colors"
                   >
                     {inner}
                   </a>
