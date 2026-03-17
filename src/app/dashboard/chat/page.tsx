@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { Suspense, useState, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -20,7 +20,7 @@ function NewChatButton() {
   );
 }
 
-export default function ChatPage() {
+function ChatPageContent() {
   const searchParams = useSearchParams();
   const prefill = searchParams.get("prefill") ?? undefined;
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -39,5 +39,13 @@ export default function ChatPage() {
       />
       <ChatView sessionId={sessionId} initialInput={prefill} onSessionCreated={handleSessionCreated} />
     </div>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense>
+      <ChatPageContent />
+    </Suspense>
   );
 }

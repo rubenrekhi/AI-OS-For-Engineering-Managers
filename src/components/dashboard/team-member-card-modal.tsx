@@ -91,7 +91,9 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
 
   const assigned = member.open_tickets;
   const codeCompletable = getCompletable(CODE_CAPACITY_PER_WEEK);
-  const pendingReviews = member.open_prs;
+
+  // Review capacity: 14 reviews/week, scaled by days remaining
+  const pendingReviews = member.pending_reviews;
   const reviewCompletable = getCompletable(REVIEW_CAPACITY_PER_WEEK);
 
   const weekActivity = Array.from({ length: 5 }, (_, idx) => {

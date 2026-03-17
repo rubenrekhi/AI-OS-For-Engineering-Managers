@@ -43,6 +43,7 @@ interface RawPR {
   merged_at: string | null;
   updated_at: string;
   user?: { login: string };
+  requested_reviewers?: { login: string }[];
 }
 
 interface RawIssue {
@@ -167,6 +168,7 @@ export function buildTeamActivity(
       display_name: eng.display_name,
       open_tickets: 0,
       open_prs: 0,
+      pending_reviews: 0,
       last_activity_at: null,
       last_activity_source: null,
     });
@@ -190,8 +192,16 @@ export function buildTeamActivity(
     const eng = resolveEngineerByGithub(pr.user.login, engineers);
     if (!eng) continue;
     map.get(eng.id)!.open_prs++;
-    // updated_at is intentionally not used for last_activity_at — it reflects CI runs,
-    // reviewer comments, and other non-author actions, not the PR author's own activity.
+  }
+
+  for (const pr of openPRs) {
+    if (!pr.requested_reviewers) continue;
+    for (const reviewer of pr.requested_reviewers) {
+      if (!reviewer.login) continue;
+      const eng = resolveEngineerByGithub(reviewer.login, engineers);
+      if (!eng) continue;
+      map.get(eng.id)!.pending_reviews++;
+    }
   }
 
   for (const issue of openIssues) {
