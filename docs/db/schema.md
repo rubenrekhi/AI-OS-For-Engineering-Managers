@@ -1,6 +1,6 @@
 # EM Intelligence Platform — Database Schema
 
-> **Database:** Supabase (Postgres) · 7 tables · No auth, no RLS, no embeddings, no pgvector
+> **Database:** Supabase (Postgres) · 8 tables · No auth, no RLS, no embeddings, no pgvector
 > **Demo assumption:** Single implicit user, single team, no multi-tenant isolation.
 > **MVP path:** Add `org_id` to every table + RLS policies to enable multi-tenancy.
 
@@ -15,6 +15,7 @@
 | `dashboard_metrics` | Cache | PR/ticket counts, trends (up/down/flat), last sync time | Inngest cron (15 min) |
 | `blocked_items` | Cache | Blocked tickets, stale PRs, and Slack signals with owner, link, AI summary | Inngest cron (15 min) |
 | `team_activity` | Cache | Per-engineer: open tickets, open PRs, last activity | Inngest cron (15 min) |
+| `engineer_daily_activity` | Cache | Per-engineer daily activity score (0.0–1.0) for the current week | Inngest cron (15 min) |
 | `weekly_reports` | AI Output | Generated 4-section summary JSON from Claude | Inngest summary fn |
 | `chat_sessions` | Chat | Conversation history for chatbot context retention | `/api/chat` route |
 
@@ -72,6 +73,7 @@ Written by the Inngest cron every 15 minutes. Read by `/api/dashboard/*` routes.
 - `dashboard_metrics` → single row, upserted each cycle
 - `blocked_items` → entire table deleted and re-inserted each cycle
 - `team_activity` → upserted per engineer via unique index on `engineer_id`
+- `engineer_daily_activity` → upserted per engineer per date via unique index on `(engineer_id, date)`
 
 The `synced_at` column on each table drives the "Last updated X minutes ago" display in `SyncStatus`.
 
@@ -134,6 +136,22 @@ Per-engineer snapshot of open work. One row per engineer, upserted each cycle.
 | `synced_at` | timestamptz | NO | When cron wrote this row |
 
 **Index:** Unique on `engineer_id` (`idx_team_activity_engineer`) — enables upsert.
+
+### `engineer_daily_activity`
+
+Per-engineer daily activity score for each weekday. One row per engineer per date, upserted each cycle.
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid PK | NO | `gen_random_uuid()` |
+| `engineer_id` | uuid FK | NO | `→ engineers.id` |
+| `date` | date | NO | UTC calendar date (`"YYYY-MM-DD"`) |
+| `score` | numeric(3,2) | NO | Activity score `0.0–1.0`. CHECK: `score >= 0 AND score <= 1`. Default: `0` |
+| `synced_at` | timestamptz | NO | When cron last wrote this row. Default: `now()` |
+
+**Constraint:** `UNIQUE (engineer_id, date)` — enforces one row per engineer per day; also the conflict target for upserts.
+
+**Index:** `idx_daily_activity_engineer` on `engineer_id`.
 
 ---
 
@@ -236,7 +254,7 @@ Array<{
 ```sql
 -- ============================================
 -- EM Intelligence Platform - Demo Schema
--- Supabase (Postgres) - 7 tables - No RLS
+-- Supabase (Postgres) - 8 tables - No RLS
 -- ============================================
 
 -- 1. Configuration: team scope and settings
@@ -337,6 +355,17 @@ ALTER TABLE team_activity
   );
 CREATE UNIQUE INDEX idx_team_activity_engineer ON team_activity(engineer_id);
 
+-- 5b. Dashboard cache: per-engineer daily activity scores
+CREATE TABLE engineer_daily_activity (
+  id          uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  engineer_id uuid NOT NULL REFERENCES engineers(id),
+  date        date NOT NULL,
+  score       numeric(3,2) NOT NULL DEFAULT 0 CHECK (score >= 0 AND score <= 1),
+  synced_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (engineer_id, date)
+);
+CREATE INDEX idx_daily_activity_engineer ON engineer_daily_activity(engineer_id);
+
 -- 6. AI output: weekly reports
 CREATE TABLE weekly_reports (
   id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -385,6 +414,7 @@ INSERT INTO dashboard_metrics (
 | `dashboard_metrics` | `GET /api/dashboard/metrics` | Inngest cron — upsert (single row) |
 | `blocked_items` | `GET /api/dashboard/blockers` | Inngest cron — DELETE all + INSERT fresh |
 | `team_activity` | `GET /api/dashboard/activity` | Inngest cron — upsert by `engineer_id` |
+| `engineer_daily_activity` | `GET /api/dashboard/engineer-activity` | Inngest cron — upsert by `(engineer_id, date)` |
 | `weekly_reports` | `GET /api/summary` (polling) | `POST /api/summary` (insert), Inngest summary fn (update) |
 | `chat_sessions` | `GET /api/chat` (load history) | `POST /api/chat` (append messages) |
 

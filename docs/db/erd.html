@@ -115,6 +115,13 @@ const TABLES = {
     { name: "last_activity_source", type: "TEXT?"                 },
     { name: "synced_at",            type: "TIMESTAMPTZ"           },
   ]},
+  engineer_daily_activity: { domain: "cache", x: 500, y: 1220, columns: [
+    { name: "id",          type: "UUID",        pk: true },
+    { name: "engineer_id", type: "UUID",        fk: true },
+    { name: "date",        type: "DATE"                  },
+    { name: "score",       type: "NUMERIC(3,2)"          },
+    { name: "synced_at",   type: "TIMESTAMPTZ"           },
+  ]},
   weekly_reports: { domain: "ai", x: 940, y: 60, columns: [
     { name: "id",                     type: "UUID",    pk: true  },
     { name: "report_data",            type: "JSONB"              },
@@ -137,8 +144,9 @@ const TABLES = {
 };
 
 const RELATIONS = [
-  { from: "blocked_items",  fCol: "engineer_id", to: "engineers", tCol: "id" },
-  { from: "team_activity",  fCol: "engineer_id", to: "engineers", tCol: "id" },
+  { from: "blocked_items",           fCol: "engineer_id", to: "engineers", tCol: "id" },
+  { from: "team_activity",           fCol: "engineer_id", to: "engineers", tCol: "id" },
+  { from: "engineer_daily_activity", fCol: "engineer_id", to: "engineers", tCol: "id" },
 ];
 
 const DC = {
