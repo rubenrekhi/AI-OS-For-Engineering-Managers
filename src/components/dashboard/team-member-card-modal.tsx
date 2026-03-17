@@ -332,7 +332,7 @@ export function TeamMemberCardModal({
           <h3 className="text-sm font-semibold mb-2">
             {i.memberCard.activeWork}
           </h3>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 max-h-[176px] overflow-y-auto">
             {engineerWork.length === 0 ? (
               <p className="text-xs text-muted-foreground">No active tickets.</p>
             ) : (
