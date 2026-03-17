@@ -7,6 +7,9 @@ import { upsertTeamActivity } from "@/repositories/activity";
 import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/services/blockers";
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
 import { aggregatePRCounts, aggregateTicketCounts, computeTrend, buildTeamActivity, computeUpcomingCycleMetrics } from "@/services/dashboard";
+import { computeEngineerDailyScores } from "@/services/engineers";
+import { upsertDailyActivity, seedWeekDays } from "@/repositories/engineerDailyActivity";
+import { getDaysToUpdate, getDayUTCBounds, getWeekdaysUTC, getWeekBounds } from "@/utils/dates";
 
 // Issues in these states are considered resolved — used to filter terminal issues and relation targets.
 const TERMINAL_STATE_NAMES = /^(done|completed?|cancelled?|duplicate)$/i;
@@ -175,6 +178,33 @@ export const dashboardSync = inngest.createFunction(
         commitsRaw as never[],
         slackPresenceMessages as never[],
       );
+
+      const now = new Date();
+      const isMonday = now.getUTCDay() === 1;
+      const daysToUpdate = getDaysToUpdate(now);
+
+      if (isMonday) {
+        const tueFri = getWeekdaysUTC(getWeekBounds(now).start).slice(1);
+        await seedWeekDays(tueFri, engineers.map((e) => e.id));
+      }
+
+      for (const date of daysToUpdate) {
+        const { start: dayStart, end: dayEnd } = getDayUTCBounds(date);
+        const scores = computeEngineerDailyScores(
+          dayStart, dayEnd,
+          allPRs as never[],
+          commitsRaw as never[],
+          reviews as never[][],
+          prComments as never[][],
+          issueComments as never[][],
+          slackPresenceMessages as never[],
+          linearIssuesRaw as never[],
+          engineers,
+        );
+        await upsertDailyActivity(
+          engineers.map((eng) => ({ engineer_id: eng.id, date, score: scores.get(eng.id) ?? 0 })),
+        );
+      }
 
       await Promise.all([
         updateDashboardMetrics({
