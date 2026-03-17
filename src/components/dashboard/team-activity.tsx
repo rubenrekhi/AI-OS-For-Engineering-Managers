@@ -182,7 +182,8 @@ export function TeamActivity({ members, blockedEngineerIds, blockers, teamName }
                 key={f.value}
                 value={f.value}
                 size="sm"
-                className="gap-1.5 rounded-md px-3 text-xs aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/10 aria-pressed:hover:text-primary"
+                style={{ borderRadius: 'var(--radius-md)' }}
+                className="gap-1.5 px-3 text-xs aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/10 aria-pressed:hover:text-primary"
               >
                 {f.label}
                 {f.count != null && (
