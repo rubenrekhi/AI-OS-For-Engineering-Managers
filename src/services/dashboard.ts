@@ -38,7 +38,7 @@ export function computeUpcomingCycleMetrics(cyclesRaw: unknown): {
   };
 }
 
-interface RawPR {
+export interface RawPR {
   state: string;
   merged_at: string | null;
   updated_at: string;
@@ -46,34 +46,34 @@ interface RawPR {
   requested_reviewers?: { login: string }[];
 }
 
-interface RawIssue {
+export interface RawIssue {
   assignee?: { id: string; name?: string; email?: string };
   state?: { name: string }; // only name is returned — no id or type
   updatedAt?: string;       // completedAt is not returned — updatedAt used as proxy
 }
 
-interface RawReview {
+export interface RawReview {
   submitted_at: string;
   user?: { login: string };
 }
 
-interface RawCommit {
+export interface RawCommit {
   commit?: { author?: { date?: string } };
   author?: { login: string };
 }
 
-interface RawSlackMessage {
+export interface RawSlackMessage {
   user?: string;
   ts: string;
 }
 
-interface RawPRComment {
+export interface RawPRComment {
   created_at: string;
   user?: { login: string };
 }
 
 // General PR conversation comments (issue comments in GitHub's API)
-interface RawIssueComment {
+export interface RawIssueComment {
   created_at: string;
   user?: { login: string };
 }

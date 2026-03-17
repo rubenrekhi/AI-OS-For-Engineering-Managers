@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
-import type { ActiveWorkItem, TeamActivity } from "@/types/database";
+import type { ActiveWorkItem, EngineerDailyActivity, TeamActivity } from "@/types/database";
 import type { BlockedItemWithStaleness } from "@/repositories/blockers";
 
 const i = t();
@@ -26,6 +26,7 @@ interface TeamMemberCardModalProps {
   blockers: BlockedItemWithStaleness[];
   teamName: string;
   activeWork: ActiveWorkItem[];
+  weekActivity: EngineerDailyActivity[];
 }
 
 function getInitials(name: string) {
@@ -83,7 +84,6 @@ interface MemberDetail {
     reviewCapacity: number;
     status: "Over capacity" | "On track" | "At risk";
   };
-  weekActivity: number[];
 }
 
 function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
@@ -95,11 +95,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
   // Review capacity: 14 reviews/week, scaled by days remaining
   const pendingReviews = member.pending_reviews;
   const reviewCompletable = getCompletable(REVIEW_CAPACITY_PER_WEEK);
-
-  const weekActivity = Array.from({ length: 5 }, (_, idx) => {
-    const val = ((seed * (idx + 1)) % 7) + 1;
-    return val;
-  });
 
   return {
     team: teamName,
@@ -116,7 +111,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
       reviewCapacity: REVIEW_CAPACITY_PER_WEEK,
       status: pendingReviews > reviewCompletable ? "Over capacity" : "On track",
     },
-    weekActivity,
   };
 }
 
@@ -195,12 +189,18 @@ function WeekChart({ data }: { data: number[] }) {
   return (
     <div className="flex items-end justify-between gap-2 h-16">
       {data.map((val, idx) => (
-        <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1">
+        <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1 group cursor-default">
           <div className="w-full flex items-end justify-center h-10">
             <div
-              className="w-full max-w-8 rounded-sm bg-primary/30"
+              className="relative w-full max-w-8 rounded-sm bg-primary/30 group-hover:bg-orange-400 transition-colors"
               style={{ height: `${(val / maxVal) * 100}%`, minHeight: val > 0 ? 4 : 0 }}
-            />
+            >
+              {val > 0 && (
+                <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-medium opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                  {Math.round(val * 100)}%
+                </span>
+              )}
+            </div>
           </div>
           <span className="text-[10px] text-muted-foreground">{days[idx]}</span>
         </div>
@@ -235,8 +235,16 @@ export function TeamMemberCardModal({
   blockers,
   teamName,
   activeWork,
+  weekActivity,
 }: TeamMemberCardModalProps) {
   if (!member) return null;
+
+  const weekScores = [0, 0, 0, 0, 0];
+  for (const row of weekActivity) {
+    if (row.engineer_id !== member.engineer_id) continue;
+    const day = new Date(row.date + "T00:00:00Z").getUTCDay();
+    if (day >= 1 && day <= 5) weekScores[day - 1] = Number(row.score);
+  }
 
   const detail = getMockDetail(member, teamName);
   const engineerWork = activeWork.filter((w) => w.engineer_id === member.engineer_id);
@@ -376,7 +384,7 @@ export function TeamMemberCardModal({
           <h3 className="text-sm font-semibold mb-3">
             {i.memberCard.activityThisWeek}
           </h3>
-          <WeekChart data={detail.weekActivity} />
+          <WeekChart data={weekScores} />
         </div>
 
         {/* Blockers */}
