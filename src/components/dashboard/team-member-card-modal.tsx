@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ExternalLink, AlertTriangle } from "lucide-react";
 import {
@@ -27,6 +26,7 @@ interface TeamMemberCardModalProps {
   blockers: BlockedItemWithStaleness[];
   teamName: string;
   activeWork: ActiveWorkItem[];
+  weekActivity: EngineerDailyActivity[];
 }
 
 function getInitials(name: string) {
@@ -84,7 +84,6 @@ interface MemberDetail {
     reviewCapacity: number;
     status: "Over capacity" | "On track" | "At risk";
   };
-  activeWork: ActiveWorkItem[];
 }
 
 function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
@@ -96,46 +95,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
   // Review capacity: 14 reviews/week, scaled by days remaining
   const pendingReviews = member.pending_reviews;
   const reviewCompletable = getCompletable(REVIEW_CAPACITY_PER_WEEK);
-
-  const workItems: ActiveWorkItem[] = [];
-  const linearStatuses = ["In review", "In progress", "Todo", "Done"];
-  const githubStatuses = ["Open", "Draft", "Stale 2.5d", "Merged"];
-  const linearTitles = [
-    "Rate limiting middleware for API routes",
-    "Refactor session token storage layer",
-    "Add pagination to dashboard endpoints",
-    "Migrate auth to PKCE flow",
-    "Implement webhook retry logic",
-  ];
-  const githubTitles = [
-    "feat: add rate limiting to webhook endpoint",
-    "fix: resolve token refresh race condition",
-    "chore: upgrade dependencies to latest",
-    "feat: add team member profile modal",
-    "fix: correct timezone offset in reports",
-  ];
-
-  for (let idx = 0; idx < Math.min(assigned, 3); idx++) {
-    const isGithub = idx % 2 === 1;
-    const statusIdx = (seed + idx) % 4;
-    if (isGithub) {
-      workItems.push({
-        source: "github",
-        identifier: `PR-${200 + ((seed + idx) % 100)}`,
-        title: githubTitles[(seed + idx) % githubTitles.length],
-        status: githubStatuses[statusIdx],
-        statusColor: statusIdx === 2 ? "warning" : "default",
-      });
-    } else {
-      workItems.push({
-        source: "linear",
-        identifier: `LIN-${400 + ((seed + idx) % 100)}`,
-        title: linearTitles[(seed + idx) % linearTitles.length],
-        status: linearStatuses[statusIdx],
-        statusColor: "default",
-      });
-    }
-  }
 
   return {
     team: teamName,
@@ -152,7 +111,6 @@ function getMockDetail(member: EnrichedMember, teamName: string): MemberDetail {
       reviewCapacity: REVIEW_CAPACITY_PER_WEEK,
       status: pendingReviews > reviewCompletable ? "Over capacity" : "On track",
     },
-    activeWork: workItems,
   };
 }
 
@@ -231,12 +189,18 @@ function WeekChart({ data }: { data: number[] }) {
   return (
     <div className="flex items-end justify-between gap-2 h-16">
       {data.map((val, idx) => (
-        <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1">
+        <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1 group cursor-default">
           <div className="w-full flex items-end justify-center h-10">
             <div
-              className="w-full max-w-8 rounded-sm bg-primary/30"
+              className="relative w-full max-w-8 rounded-sm bg-primary/30 group-hover:bg-orange-400 transition-colors"
               style={{ height: `${(val / maxVal) * 100}%`, minHeight: val > 0 ? 4 : 0 }}
-            />
+            >
+              {val > 0 && (
+                <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-medium opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                  {Math.round(val * 100)}%
+                </span>
+              )}
+            </div>
           </div>
           <span className="text-[10px] text-muted-foreground">{days[idx]}</span>
         </div>
@@ -271,27 +235,16 @@ export function TeamMemberCardModal({
   blockers,
   teamName,
   activeWork,
+  weekActivity,
 }: TeamMemberCardModalProps) {
-  const [weekScores, setWeekScores] = useState<number[]>([0, 0, 0, 0, 0]);
-
-  useEffect(() => {
-    if (!open || !member) return;
-    setWeekScores([0, 0, 0, 0, 0]);
-    fetch("/api/dashboard/engineer-activity")
-      .then((r) => r.json())
-      .then((rows: EngineerDailyActivity[]) => {
-        const scores: number[] = [0, 0, 0, 0, 0];
-        for (const row of rows) {
-          if (row.engineer_id !== member.engineer_id) continue;
-          const day = new Date(row.date + "T00:00:00Z").getUTCDay(); // 1=Mon…5=Fri
-          if (day >= 1 && day <= 5) scores[day - 1] = row.score;
-        }
-        setWeekScores(scores);
-      })
-      .catch(() => {}); // silently keep zeros on error
-  }, [open, member?.engineer_id]);
-
   if (!member) return null;
+
+  const weekScores = [0, 0, 0, 0, 0];
+  for (const row of weekActivity) {
+    if (row.engineer_id !== member.engineer_id) continue;
+    const day = new Date(row.date + "T00:00:00Z").getUTCDay();
+    if (day >= 1 && day <= 5) weekScores[day - 1] = Number(row.score);
+  }
 
   const detail = getMockDetail(member, teamName);
   const engineerWork = activeWork.filter((w) => w.engineer_id === member.engineer_id);

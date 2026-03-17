@@ -11,7 +11,9 @@ import { getBlockedItems, type BlockedItemWithStaleness } from "@/repositories/b
 import { getTeamConfig } from "@/repositories/team";
 import { getTeamActivity } from "@/repositories/activity";
 import { getAllActiveWork } from "@/repositories/active-work";
-import type { ActiveWorkItem, DashboardMetrics, TeamActivity as TeamActivityType } from "@/types/database";
+import { getDailyActivityForWeek } from "@/repositories/engineerDailyActivity";
+import { getWeekBounds, toUTCDateString } from "@/utils/dates";
+import type { ActiveWorkItem, DashboardMetrics, EngineerDailyActivity, TeamActivity as TeamActivityType } from "@/types/database";
 
 const i = t();
 
@@ -43,22 +45,26 @@ export default async function DashboardPage() {
   let blockers: BlockedItemWithStaleness[] = [];
   let activity: TeamActivityType[] = [];
   let activeWork: ActiveWorkItem[] = [];
+  let weekActivity: EngineerDailyActivity[] = [];
   let subtitle = getCurrentWeekRange();
   let teamName = "Team";
 
   try {
-    const [rawMetrics, b, config, a, aw] = await Promise.all([
+    const mondayStr = toUTCDateString(getWeekBounds(new Date()).start);
+    const [rawMetrics, b, config, a, aw, wa] = await Promise.all([
       getDashboardMetrics(),
       getBlockedItems(),
       getTeamConfig(),
       getTeamActivity(),
       getAllActiveWork(),
+      getDailyActivityForWeek(mondayStr).catch(() => []),
     ]);
 
     metrics = enrichMetrics(rawMetrics);
     blockers = b;
     activity = a;
     activeWork = aw;
+    weekActivity = wa;
     teamName = config.linear_team_name ?? "Team";
     subtitle = i.dashboard.subtitle(teamName, getCurrentWeekRange());
     const stalePrs = blockers.filter((item) => item.source === "github");
@@ -145,6 +151,7 @@ export default async function DashboardPage() {
             blockers={blockers}
             teamName={teamName}
             activeWork={activeWork}
+            weekActivity={weekActivity}
           />
         </div>
       </div>
