@@ -10,7 +10,7 @@ npm run build    # Production build
 npm run lint     # ESLint
 ```
 
-There are no test commands configured yet.
+For Inngest background jobs to run locally, the Inngest Dev Server must also be running alongside `npm run dev`. There are no test commands configured.
 
 ## Architecture Overview
 
@@ -21,8 +21,8 @@ There are no test commands configured yet.
 - TailwindCSS v4, shadcn/ui components
 - Supabase (Postgres) as the database
 - Composio SDK for GitHub/Linear/Slack OAuth + tool execution
-- Anthropic Claude via `@ai-sdk/anthropic` for AI features
-- Inngest for background cron jobs
+- Anthropic Claude via `@ai-sdk/anthropic` for AI features (model: `claude-sonnet-4-6`, set in `src/lib/ai.ts`)
+- Inngest for background cron jobs (`/api/inngest` serves as the webhook endpoint)
 - Recharts for data visualization
 - React Compiler enabled (`reactCompiler: true` in next.config.ts)
 
@@ -33,57 +33,74 @@ There are no test commands configured yet.
 ```
 Background Jobs (Inngest crons)
   └─► Composio Direct API (GitHub/Linear/Slack)
-        └─► Aggregate & write to Supabase tables
+        └─► services/ (business logic)
+              └─► repositories/ (DB writes to Supabase)
 
 Dashboard UI
-  └─► /api/dashboard/* → SELECT from Supabase
+  └─► /api/dashboard/* → repositories/ → SELECT from Supabase
 
 Chat UI
   └─► /api/chat → streamText() with Claude + Composio agent tools
 ```
 
 There are two Composio usage modes:
-- **Agent mode** (`Composio.getTools()`): used in `/api/chat` — Claude picks and calls tools
-- **Direct mode** (specific action calls): used in Inngest crons for deterministic data sync
+- **Agent mode** (`getChatTools(entityId)`): used in `/api/chat` — Claude picks and calls tools from a curated list in `src/lib/composio.ts`
+- **Direct mode** (`executeTool(slug, params, entityId)`): typed wrapper used in Inngest crons for deterministic data sync
+
+The `entityId` is `TeamConfig.composio_connection_id` (loaded from Supabase).
 
 ## Key Directories
 
 - `src/app/` — Next.js App Router pages and API routes
   - `src/app/dashboard/` — main dashboard with sidebar layout
   - `src/app/api/dashboard/` — metrics, blockers, activity endpoints (read from Supabase)
-  - `src/app/api/chat/` — AI chatbot endpoint (TODO)
-  - `src/app/api/summary/` — summary generation endpoint (TODO)
+  - `src/app/api/chat/` — AI chatbot endpoint (streaming, sessions persisted to Supabase)
+  - `src/app/api/summary/` — triggers weekly report generation via Inngest event
+  - `src/app/api/inngest/` — Inngest webhook handler (serves `dashboardSync` and `generateSummary`)
 - `src/components/` — UI components; `components/ui/` holds shadcn primitives
-- `src/lib/` — infrastructure: `supabase.ts` (server client), `composio.ts` (TODO), `ai.ts` (TODO), `config.ts` (team config caching)
-- `src/services/` — business logic layer (all TODO); consumed by API routes
-- `src/inngest/` — async cron job definitions (`dashboard-sync.ts` every 15 min, `generate-summary.ts` weekly — both TODO)
-- `src/types/database.ts` — TypeScript interfaces for all Supabase tables
+- `src/lib/` — infrastructure singletons: `supabase.ts`, `composio.ts`, `ai.ts`, `config.ts`
+- `src/repositories/` — thin Supabase query layer (one file per table); consumed by services and API routes
+- `src/services/` — business logic: `dashboard.ts` (metrics aggregation), `blockers.ts` (detection), `blockerValidation.ts` (AI dedup), `summary.ts` (report prompts), `engineers.ts` (identity resolution)
+- `src/inngest/` — cron job implementations: `dashboard-sync.ts` (every 15 min), `generate-summary.ts` (on-demand)
+- `src/types/` — `database.ts` (Supabase table interfaces), `schemas.ts` (Zod schemas for API I/O)
+- `src/utils/` — `dates.ts` (week boundary helpers; weeks always run Mon 00:00 UTC → Sun 23:59 UTC)
+
+## Blocker Detection Pipeline
+
+`dashboard-sync.ts` detects blockers via three sources, each producing candidates tagged with a `_detectionMethod`:
+
+1. **Stale PRs** (`stale_pr`) — open PRs with no review/push activity beyond `TeamConfig.stale_pr_hours`
+2. **Linear tickets** — four signals in priority order: `relation` (blocking relation), `state` (state name matches "blocked"), `label`, `description` (regex match on issue body)
+3. **Slack messages** (`slack`) — free-text search in `TeamConfig.slack_channel_ids`
+
+After detection, `blockerValidation.ts` runs two Claude passes:
+- `validateBlockersWithAI` — filters false positives in free-text candidates (description/slack) via single batched call; explicit signals (relation/state/label/stale_pr) are trusted and bypass AI
+- `deduplicateBlockers` + `semanticDeduplicateBlockers` — merges Slack entries that reference the same Linear/GitHub item
+- `summarizeBlockers` — generates `ai_title` and `description` for each blocker via batched Claude call
 
 ## Supabase Tables
 
-`TeamConfig`, `Engineer`, `DashboardMetrics`, `BlockedItem`, `TeamActivity`, `WeeklyReport`, `ChatSession`
+`TeamConfig`, `Engineer`, `DashboardMetrics`, `BlockedItem`, `TeamActivity`, `WeeklyReport`, `ChatSession`, `UserPreferences`
 
-The Supabase client in `src/lib/supabase.ts` uses the **service role key** (server-side only — never expose to the client).
+The Supabase client in `src/lib/supabase.ts` uses the **service role key** (server-side only).
 
 ## Environment Variables
 
-Required in `.env.local`:
+Required in `.env.local` (see `.env.template` for full descriptions):
 ```
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 COMPOSIO_API_KEY=
 ANTHROPIC_API_KEY=
+INNGEST_EVENT_KEY=
+INNGEST_SIGNING_KEY=
 ```
 
-## Implementation Status
+## Commit Message Convention
 
-The frontend UI and Supabase layer are complete. The following remain TODO:
-- `src/lib/composio.ts` — Composio client initialization
-- `src/lib/ai.ts` — Anthropic/Claude provider setup
-- `src/services/` — all service files (dashboard, blockers, summary, engineers)
-- `src/inngest/` — all cron job implementations
-- `src/app/api/chat/route.ts` — chatbot API
-- `src/types/schemas.ts` — Zod validation schemas
+Format: `<type>(<scope>): <short imperative summary>`
 
-See `docs/backend_implementation_plan.md` for the phase-by-phase implementation roadmap (Phases 2–5), including full code patterns for `composio.ts`, `dashboard-sync.ts`, and `generate-summary.ts`.
+Allowed types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+
+Scope is optional (1–3 words, snake_case). Summary must start with a verb and stay under 72 chars. Reference Linear tickets (`Refs: SEV-X`) in the commit body, not the summary. See `.github/COMMIT_MESSAGE_TEMPLATE.md` for full guidelines and examples.
