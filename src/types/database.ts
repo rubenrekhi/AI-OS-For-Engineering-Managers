@@ -54,6 +54,7 @@ export interface BlockedItem {
   slack_context: string | null;
   ai_title: string | null;
   description: string | null;
+  first_detected_at: string;
   synced_at: string;
 }
 
