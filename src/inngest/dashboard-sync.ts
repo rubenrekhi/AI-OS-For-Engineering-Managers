@@ -1,5 +1,15 @@
 import { inngest } from "@/inngest/client";
-import { executeTool } from "@/lib/composio";
+import {
+  listPullRequests,
+  listPRReviews,
+  listPRComments,
+  listIssueComments,
+  listCommits,
+  listLinearStates,
+  runLinearQuery,
+  searchSlackMessages,
+  type GithubPR,
+} from "@/utils/tools";
 import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateDashboardMetrics } from "@/repositories/metrics";
 import { replaceBlockedItems } from "@/repositories/blockers";
@@ -30,32 +40,25 @@ export const dashboardSync = inngest.createFunction(
       const [prsByRepo, linearIssuesRaw, linearStatesRaw, linearCyclesRaw] = await Promise.all([
         Promise.all(
           config.github_repos.map((repo) =>
-            executeTool("GITHUB_LIST_PULL_REQUESTS", {
-              owner: config.github_org,
-              repo,
-              state: "all",
-              per_page: 100,
-              sort: "updated",
-            }, entityId).then(
-              (r) => ({ repo, prs: (r as { data?: { pull_requests?: unknown[] } }).data?.pull_requests ?? [] })
-            )
+            listPullRequests(config.github_org, repo, { state: "all", per_page: 100, sort: "updated" }, entityId)
+              .then((prs) => ({ repo, prs }))
           )
         ),
-        executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
-          query: `{ issues(first: 250, filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
-        }, entityId)
-          .then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
-        executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId)
-          .then((r) => (r as { data?: { states?: unknown[] } }).data?.states ?? []),
+        runLinearQuery(
+          `{ issues(first: 250, filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
+          entityId,
+        ).then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
+        listLinearStates(config.linear_team_id, entityId),
         // LINEAR_GET_CYCLES_BY_TEAM_ID omits startsAt and issues — use GraphQL instead
-        executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
-          query: `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } }, startsAt: { gt: "${new Date().toISOString()}" } }) { nodes { name startsAt endsAt issues { nodes { id estimate } } } } }`,
-        }, entityId),
+        runLinearQuery(
+          `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } }, startsAt: { gt: "${new Date().toISOString()}" } }) { nodes { name startsAt endsAt issues { nodes { id estimate } } } } }`,
+          entityId,
+        ),
       ]);
 
       // Filter to open PRs with repo attached — needed for per-PR review fetches
       const openPRsWithRepo = prsByRepo.flatMap(({ repo, prs }) =>
-        (prs as { state: string; number: number }[])
+        prs
           .filter((pr) => pr.state === "open")
           .map((pr) => ({ ...pr, _repo: repo }))
       );
@@ -65,61 +68,28 @@ export const dashboardSync = inngest.createFunction(
       const [reviews, prComments, issueComments, commitsRaw, slackMessagesRaw, slackPresenceRaw] = await Promise.all([
         Promise.all(
           openPRsWithRepo.map((pr) =>
-            executeTool("GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST", {
-              owner: config.github_org,
-              repo: pr._repo,
-              pull_number: pr.number,
-            }, entityId).then(
-              (r) => (r as { data?: { reviews?: unknown[] } }).data?.reviews ?? []
-            )
+            listPRReviews(config.github_org, pr._repo, pr.number, entityId)
           )
         ),
         Promise.all(
           openPRsWithRepo.map((pr) =>
-            executeTool("GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST", {
-              owner: config.github_org,
-              repo: pr._repo,
-              pull_number: pr.number,
-            }, entityId).then(
-              (r) => (r as { data?: { comments?: unknown[] } }).data?.comments ?? []
-            )
+            listPRComments(config.github_org, pr._repo, pr.number, entityId)
           )
         ),
         Promise.all(
           openPRsWithRepo.map((pr) =>
-            executeTool("GITHUB_LIST_ISSUE_COMMENTS", {
-              owner: config.github_org,
-              repo: pr._repo,
-              issue_number: pr.number,
-            }, entityId).then(
-              (r) => (r as { data?: { comments?: unknown[] } }).data?.comments ?? []
-            )
+            listIssueComments(config.github_org, pr._repo, pr.number, entityId)
           )
         ),
         // Commits per repo — strongest "engineer is at keyboard" signal
         Promise.all(
           config.github_repos.map((repo) =>
-            executeTool("GITHUB_LIST_COMMITS", {
-              owner: config.github_org,
-              repo,
-              since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
-              per_page: 100,
-            }, entityId).then(
-              (r) => (r as { data?: { commits?: unknown[] } }).data?.commits ?? []
-            )
+            listCommits(config.github_org, repo, { since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(), per_page: 100 }, entityId)
           )
         ).then((byRepo) => byRepo.flat()),
-        executeTool("SLACK_SEARCH_MESSAGES", {
-          query: `blocked OR delayed OR risk OR at-risk after:${yesterday}`,
-          count: 20,
-          channel_ids: config.slack_channel_ids,
-        }, entityId),
+        searchSlackMessages({ query: `blocked OR delayed OR risk OR at-risk after:${yesterday}`, count: 20, channelIds: config.slack_channel_ids }, entityId),
         // Broader Slack fetch for presence — all messages in team channels, not just blocker-related
-        executeTool("SLACK_SEARCH_MESSAGES", {
-          query: `after:${yesterday}`,
-          count: 50,
-          channel_ids: config.slack_channel_ids,
-        }, entityId),
+        searchSlackMessages({ query: `after:${yesterday}`, count: 50, channelIds: config.slack_channel_ids }, entityId),
       ]);
 
       const allPRs = prsByRepo.flatMap(({ prs }) => prs);
@@ -167,8 +137,7 @@ export const dashboardSync = inngest.createFunction(
       const openIssues = (linearIssuesRaw as { state?: { name: string } }[])
         .filter((i) => !TERMINAL_STATE_NAMES.test(i.state?.name ?? ""));
 
-      const slackPresenceMessages = (slackPresenceRaw as { data?: { messages?: { matches?: unknown[] } } })
-        ?.data?.messages?.matches ?? [];
+      const slackPresenceMessages = slackPresenceRaw;
 
       const activity = buildTeamActivity(
         openPRsWithRepo as never[],
