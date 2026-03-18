@@ -1,9 +1,21 @@
 import { supabase } from '@/lib/supabase';
 import type { BlockedItem } from '@/types/database';
 
-export async function replaceBlockedItems(
-  items: Omit<BlockedItem, 'id' | 'synced_at'>[],
+export async function syncBlockedItems(
+  items: Omit<BlockedItem, 'id' | 'synced_at' | 'first_detected_at'>[],
 ): Promise<void> {
+  const now = new Date().toISOString();
+
+  // Read existing first_detected_at values before wiping — these are preserved for
+  // blockers that are still active so the "blocked for X days" duration stays accurate.
+  const { data: existing } = await supabase
+    .from('blocked_items')
+    .select('source, source_id, first_detected_at');
+
+  const firstDetectedMap = new Map(
+    (existing ?? []).map((row) => [`${row.source}:${row.source_id}`, row.first_detected_at]),
+  );
+
   // Delete all existing rows (WHERE id IS NOT NULL = all rows, bypasses Supabase's no-WHERE-clause guard)
   const { error: deleteError } = await supabase
     .from('blocked_items')
@@ -15,7 +27,11 @@ export async function replaceBlockedItems(
 
   const { error: insertError } = await supabase
     .from('blocked_items')
-    .insert(items.map((item) => ({ ...item, synced_at: new Date().toISOString() })));
+    .insert(items.map((item) => ({
+      ...item,
+      synced_at: now,
+      first_detected_at: firstDetectedMap.get(`${item.source}:${item.source_id}`) ?? now,
+    })));
   if (insertError) throw new Error(`Failed to insert blocked items: ${insertError.message}`);
 }
 
