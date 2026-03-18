@@ -13,6 +13,21 @@ export function getWeekBounds(date: Date): { start: Date; end: Date } {
   return { start: monday, end: sunday };
 }
 
+// Counts weekdays (Mon–Fri) between two dates, inclusive of partial days.
+// Both dates are treated as UTC.
+export function countWeekdays(start: Date, end: Date): number {
+  let count = 0;
+  const d = new Date(start);
+  d.setUTCHours(0, 0, 0, 0);
+  const endMs = end.getTime();
+  while (d.getTime() <= endMs) {
+    const day = d.getUTCDay();
+    if (day >= 1 && day <= 5) count++;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return count;
+}
+
 // Returns the Mon–Sun bounds for last week (7 days before the current week).
 export function getLastWeekBounds(): { start: Date; end: Date } {
   const lastWeek = new Date();
