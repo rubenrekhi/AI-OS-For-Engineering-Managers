@@ -192,7 +192,7 @@ function WeekChart({ data }: { data: number[] }) {
         <div key={days[idx]} className="flex flex-col items-center gap-1 flex-1 group cursor-default">
           <div className="w-full flex items-end justify-center h-10">
             <div
-              className="relative w-full max-w-8 rounded-sm bg-primary/30 group-hover:bg-orange-400 transition-colors"
+              className="relative w-full max-w-8 rounded-sm bg-primary/30 group-hover:bg-primary transition-colors"
               style={{ height: `${(val / maxVal) * 100}%`, minHeight: val > 0 ? 4 : 0 }}
             >
               {val > 0 && (
