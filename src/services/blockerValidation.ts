@@ -3,7 +3,7 @@ import { z } from "zod";
 import { claude } from "@/lib/ai";
 import type { BlockedItem } from "@/types/database";
 
-type BlockedRow = Omit<BlockedItem, "id" | "synced_at">;
+type BlockedRow = Omit<BlockedItem, "id" | "synced_at" | "first_detected_at">;
 
 // Detection method tag — determines trust level in AI validation.
 // Explicit signals (relation, state, label, stale_pr) bypass AI validation; free-text ones don't.

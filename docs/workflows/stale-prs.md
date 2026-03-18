@@ -72,13 +72,13 @@ Field mapping for a stale PR:
 | `slack_context` | `null` initially; may be enriched by deduplication if a Slack message references this PR |
 | `ai_title` | Set by `summarizeBlockers()` — short human-readable title prefixed with `#<number>` |
 | `description` | Set by `summarizeBlockers()` — one sentence stating how long the PR has been inactive |
-| `synced_at` | Timestamp set at insert time by `replaceBlockedItems()` |
+| `synced_at` | Timestamp set at insert time by `syncBlockedItems()` |
 
 The `DashboardMetrics.blocked_count` field is also updated with the total count of all blockers (stale PRs + Linear blocked tickets + Slack blockers combined).
 
 ### Write strategy
 
-`replaceBlockedItems()` in `src/repositories/blockers.ts` does a full replace on every sync:
+`syncBlockedItems()` in `src/repositories/blockers.ts` does a full replace on every sync:
 
 1. DELETE all rows from `blocked_items` (`.not('id', 'is', null)`)
 2. INSERT the current set with a fresh `synced_at`
@@ -106,4 +106,4 @@ This happens when:
 - The PR is merged or closed (it drops out of the `state === "open"` filter)
 - The PR receives new review activity, pushing `lastActivityAt` forward past the threshold
 
-There is no explicit resolution action or status update. Because `replaceBlockedItems()` fully replaces the table every 15 minutes, any PR that no longer qualifies as stale will simply not be present in the next insert.
+There is no explicit resolution action or status update. Because `syncBlockedItems()` fully replaces the table every 15 minutes, any PR that no longer qualifies as stale will simply not be present in the next insert.
