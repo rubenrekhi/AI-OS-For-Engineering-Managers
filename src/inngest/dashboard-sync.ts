@@ -2,7 +2,7 @@ import { inngest } from "@/inngest/client";
 import { executeTool } from "@/lib/composio";
 import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateDashboardMetrics } from "@/repositories/metrics";
-import { replaceBlockedItems } from "@/repositories/blockers";
+import { syncBlockedItems } from "@/repositories/blockers";
 import { upsertTeamActivity } from "@/repositories/activity";
 import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from "@/services/blockers";
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from "@/services/blockerValidation";
@@ -186,7 +186,7 @@ export const dashboardSync = inngest.createFunction(
           blocked_count: blockers.length,
           ...computeUpcomingCycleMetrics(linearCyclesRaw),
         }),
-        replaceBlockedItems(blockers),
+        syncBlockedItems(blockers),
         upsertTeamActivity(activity),
       ]);
     });
