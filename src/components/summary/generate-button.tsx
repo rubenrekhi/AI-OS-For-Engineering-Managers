@@ -8,17 +8,20 @@ import { t } from "@/lib/i18n";
 
 const i = t();
 
-const POLL_INTERVAL_MS = 60_000;
+const POLL_INTERVAL_MS = 15_000;
+const POLL_TIMEOUT_MS = 120_000;
 
 export function GenerateButton({ className }: { className?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const reportIdRef = useRef<string | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
   }, []);
 
@@ -27,12 +30,20 @@ export function GenerateButton({ className }: { className?: string }) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     reportIdRef.current = null;
     setLoading(false);
   }
 
   function startPolling(reportId: string) {
     reportIdRef.current = reportId;
+    timeoutRef.current = setTimeout(() => {
+      stopPolling();
+      router.refresh();
+    }, POLL_TIMEOUT_MS);
     intervalRef.current = setInterval(async () => {
       try {
         const res = await fetch(`/api/summary?id=${reportId}`);
@@ -66,7 +77,7 @@ export function GenerateButton({ className }: { className?: string }) {
       size="sm"
       onClick={handleGenerate}
       disabled={loading}
-      className={className}
+      className={`cursor-pointer ${className ?? ""}`}
     >
       {loading ? (
         <Loader2 className="size-3.5 animate-spin" />
