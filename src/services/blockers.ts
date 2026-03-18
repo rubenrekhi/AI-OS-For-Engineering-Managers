@@ -2,7 +2,7 @@ import type { BlockedItem, Engineer } from "@/types/database";
 import { resolveEngineerByGithub, resolveEngineerByLinear, resolveEngineerBySlack } from "./engineers";
 import type { BlockedRowWithMeta } from "./blockerValidation";
 
-type BlockedRow = Omit<BlockedItem, "id" | "synced_at">;
+type BlockedRow = Omit<BlockedItem, "id" | "synced_at" | "first_detected_at">;
 
 interface RawPR {
   number: number;
