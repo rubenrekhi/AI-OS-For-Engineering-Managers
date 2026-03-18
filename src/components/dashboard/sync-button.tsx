@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 const i = t();
 
 const POLL_INTERVAL_MS = 3000;
-const POLL_TIMEOUT_MS = 300000;
+const POLL_TIMEOUT_MS = 60000;
 
 export function SyncButton() {
   const [syncing, setSyncing] = useState(false);
@@ -54,7 +54,7 @@ export function SyncButton() {
   };
 
   return (
-    <Button variant="default" size="sm" onClick={handleSync} disabled={syncing}>
+    <Button variant="default" size="sm" onClick={handleSync} disabled={syncing} className="cursor-pointer">
       <RefreshCw className={`size-3.5 ${syncing ? "animate-spin" : ""}`} />
       {syncing ? i.dashboard.syncing : i.dashboard.syncNow}
     </Button>
