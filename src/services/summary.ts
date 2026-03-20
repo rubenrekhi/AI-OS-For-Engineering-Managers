@@ -1,4 +1,5 @@
 import type { BlockedItem, Engineer, TeamActivity, TeamConfig } from "@/types/database";
+import type { SlackMessage } from "@/utils/tools";
 import {
   resolveEngineerByGithub,
   resolveEngineerByLinear,
@@ -75,7 +76,7 @@ export function formatGatheredData(data: {
   linearStates: any[];
   linearIssues: any[];
   linearCycles: any;
-  slackMessages: any;
+  slackMessages: SlackMessage[];
   openPRs: any[];
   reviews: any[][];
   reviewRequests: any[][];
@@ -457,11 +458,7 @@ export function formatGatheredData(data: {
 
   // ─── Section 7: Slack Signals ────────────────────────────────────────────
   lines.push("## Slack Signals (risk-related messages this week)");
-  const slackMatches: any[] =
-    slackMessages?.data?.messages?.matches ??
-    slackMessages?.messages?.matches ??
-    slackMessages?.matches ??
-    [];
+  const slackMatches: SlackMessage[] = slackMessages;
 
   if (slackMatches.length === 0) {
     lines.push("No relevant Slack messages found.");

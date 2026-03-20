@@ -1,5 +1,12 @@
 import { inngest } from "@/inngest/client";
-import { executeTool } from "@/lib/composio";
+import {
+  listPullRequests,
+  listPRReviews,
+  listLinearStates,
+  runLinearQuery,
+  getLinearIssueComments,
+  searchSlackMessages,
+} from "@/utils/tools";
 import { claude, MODEL_ID } from "@/lib/ai";
 import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateWeeklyReport } from "@/repositories/reports";
@@ -37,37 +44,25 @@ export const generateSummary = inngest.createFunction(
       const [prsByRepo, linearStates, linearIssues, linearCycles, slackMessages] = await Promise.all([
         Promise.all(
           config.github_repos.map((repo) =>
-            executeTool("GITHUB_LIST_PULL_REQUESTS", {
-              owner: config.github_org,
-              repo,
-              state: "all",
-              per_page: 100,
-              sort: "updated",
-            }, entityId).then(
-              (r) => (r as { data?: { pull_requests?: unknown[] } }).data?.pull_requests ?? []
-            )
+            listPullRequests(config.github_org, repo, { state: "all", per_page: 100, sort: "updated" }, entityId)
           )
         ),
-        executeTool("LINEAR_LIST_LINEAR_STATES", { team_id: config.linear_team_id }, entityId)
-          .then((r) => (r as { data?: { states?: unknown[] } }).data?.states ?? []),
-        executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
-          query: `{ issues(first: 250, filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt completedAt state { id name } assignee { id name } cycle { id } } } }`,
-        }, entityId)
-          .then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
+        listLinearStates(config.linear_team_id, entityId),
+        runLinearQuery(
+          `{ issues(first: 250, filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt completedAt state { id name } assignee { id name } cycle { id } } } }`,
+          entityId,
+        ).then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
         // Pass raw result — formatGatheredData handles unwrapping via linearCycles?.data?.data?.cycles?.nodes
-        executeTool("LINEAR_RUN_QUERY_OR_MUTATION", {
-          query: `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id name number startsAt endsAt } } }`,
-        }, entityId),
-        executeTool("SLACK_SEARCH_MESSAGES", {
-          query: `blocked OR delayed OR risk after:${weekStart}`,
-          count: 50,
-          channel_ids: config.slack_channel_ids,
-        }, entityId),
+        runLinearQuery(
+          `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id name number startsAt endsAt } } }`,
+          entityId,
+        ),
+        searchSlackMessages({ query: `blocked OR delayed OR risk after:${weekStart}`, count: 50, channelIds: config.slack_channel_ids }, entityId),
       ]);
 
       // Compute open PRs with _repo attached for batch 2 review fetches
       const openPRs = prsByRepo.flatMap((prs, idx) =>
-        (prs as { state: string; number: number }[])
+        prs
           .filter((pr) => pr.state === "open")
           .map((pr) => ({ ...pr, _repo: config.github_repos[idx] }))
       );
@@ -75,13 +70,7 @@ export const generateSummary = inngest.createFunction(
       // Batch 2: reviews per open PR; review requests derived from PR data (no extra API call)
       const reviews = await Promise.all(
         openPRs.map((pr) =>
-          executeTool("GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST", {
-            owner: config.github_org,
-            repo: (pr as { head?: { repo?: { name?: string } } }).head?.repo?.name ?? pr._repo,
-            pull_number: pr.number,
-          }, entityId).then(
-            (r) => (r as { data?: { reviews?: unknown[] } }).data?.reviews ?? []
-          )
+          listPRReviews(config.github_org, pr.head?.repo?.name ?? pr._repo, pr.number, entityId)
         )
       );
 
@@ -97,8 +86,7 @@ export const generateSummary = inngest.createFunction(
 
       const blockedComments = await Promise.all(
         (blockedIssues as { id: string }[]).map((issue) =>
-          executeTool("LINEAR_GET_LINEAR_ISSUE", { issue_id: issue.id }, entityId)
-            .then((r) => (r as { data?: { issue?: { comments?: { nodes?: unknown[] } } } }).data?.issue?.comments?.nodes ?? [])
+          getLinearIssueComments(issue.id, entityId)
         )
       );
 

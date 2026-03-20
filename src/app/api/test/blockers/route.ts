@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { executeTool } from '@/lib/composio';
+import {
+  listPullRequests,
+  listPRReviews,
+  listLinearStates,
+  runLinearQuery,
+  searchSlackMessages,
+} from '@/utils/tools';
 import { getTeamConfig, getEngineers } from '@/repositories/team';
 import { detectStalePRs, detectBlockedTickets, detectBlockedFromSlack } from '@/services/blockers';
 import { validateBlockersWithAI, deduplicateBlockers, semanticDeduplicateBlockers, summarizeBlockers } from '@/services/blockerValidation';
@@ -14,35 +20,30 @@ export async function GET() {
   const [prsByRepo, linearIssuesRaw, linearStatesRaw, slackMessagesRaw] = await Promise.all([
     Promise.all(
       config.github_repos.map((repo) =>
-        executeTool('GITHUB_LIST_PULL_REQUESTS', { owner: config.github_org, repo, state: 'all' }, entityId)
-          .then((r) => ({ repo, prs: (r as { data?: { pull_requests?: unknown[] } }).data?.pull_requests ?? [] }))
+        listPullRequests(config.github_org, repo, { state: 'all' }, entityId)
+          .then((prs) => ({ repo, prs }))
       )
     ),
-    executeTool('LINEAR_RUN_QUERY_OR_MUTATION', {
-      query: `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
-    }, entityId)
-      .then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
-    executeTool('LINEAR_LIST_LINEAR_STATES', { team_id: config.linear_team_id }, entityId)
-      .then((r) => (r as { data?: { states?: unknown[] } }).data?.states ?? []),
-    executeTool('SLACK_SEARCH_MESSAGES', {
+    runLinearQuery(
+      `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { name } assignee { id name email } labels { nodes { name } } description relations { nodes { type relatedIssue { id identifier title state { name } } } } } } }`,
+      entityId,
+    ).then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
+    listLinearStates(config.linear_team_id, entityId),
+    searchSlackMessages({
       query: `blocked OR delayed OR risk OR at-risk after:${yesterday}`,
       count: 20,
-      channel_ids: config.slack_channel_ids,
+      channelIds: config.slack_channel_ids,
     }, entityId),
   ]);
 
   const openPRsWithRepo = prsByRepo.flatMap(({ repo, prs }) =>
-    (prs as { state: string; number: number }[])
+    prs
       .filter((pr) => pr.state === 'open')
       .map((pr) => ({ ...pr, _repo: repo }))
   );
   const reviews = await Promise.all(
     openPRsWithRepo.map((pr) =>
-      executeTool('GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST', {
-        owner: config.github_org,
-        repo: pr._repo,
-        pull_number: pr.number,
-      }, entityId).then((r) => (r as { data?: { reviews?: unknown[] } }).data?.reviews ?? [])
+      listPRReviews(config.github_org, pr._repo, pr.number, entityId)
     )
   );
 

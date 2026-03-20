@@ -1,6 +1,7 @@
 import type { BlockedItem, Engineer } from "@/types/database";
 import { resolveEngineerByGithub, resolveEngineerByLinear, resolveEngineerBySlack } from "./engineers";
 import type { BlockedRowWithMeta } from "./blockerValidation";
+import type { SlackMessage } from "@/utils/tools";
 
 type BlockedRow = Omit<BlockedItem, "id" | "synced_at" | "first_detected_at">;
 
@@ -40,13 +41,6 @@ interface RawLinearState {
   type: string;
 }
 
-interface RawSlackMessage {
-  text: string;
-  user?: string;
-  ts: string;
-  permalink?: string;
-  channel?: { id: string; name: string };
-}
 
 // Whole-word match for "blocked" — used for Slack pre-filtering and Linear label/state checks.
 // Avoids false positives like "unblocked". AI validation handles edge cases downstream.
@@ -171,14 +165,10 @@ export function detectBlockedTickets(
 // Converts raw Slack search results into blocker candidates, pre-filtered to "blocked" messages.
 // All Slack entries are tagged as free-text — AI validation and semantic dedup handle false positives.
 export function detectBlockedFromSlack(
-  slackResult: unknown,
+  messages: SlackMessage[],
   engineers: Engineer[],
 ): BlockedRowWithMeta[] {
-  const matches =
-    (slackResult as { data?: { messages?: { matches?: RawSlackMessage[] } } })
-      ?.data?.messages?.matches ?? [];
-
-  return matches
+  return messages
     .filter((msg) => BLOCKED_WORD.test(msg.text))
     .map((msg) => {
       const engineer = msg.user

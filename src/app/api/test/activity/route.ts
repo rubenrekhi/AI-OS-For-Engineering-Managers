@@ -1,5 +1,13 @@
 import { NextResponse } from 'next/server';
-import { executeTool } from '@/lib/composio';
+import {
+  listPullRequests,
+  listPRReviews,
+  listPRComments,
+  listIssueComments,
+  listCommits,
+  runLinearQuery,
+  searchSlackMessages,
+} from '@/utils/tools';
 import { getTeamConfig, getEngineers } from '@/repositories/team';
 import { buildTeamActivity } from '@/services/dashboard';
 
@@ -14,18 +22,18 @@ export async function GET() {
   const [prsByRepo, linearIssuesRaw] = await Promise.all([
     Promise.all(
       config.github_repos.map((repo) =>
-        executeTool('GITHUB_LIST_PULL_REQUESTS', { owner: config.github_org, repo, state: 'all' }, entityId)
-          .then((r) => ({ repo, prs: (r as { data?: { pull_requests?: unknown[] } }).data?.pull_requests ?? [] }))
+        listPullRequests(config.github_org, repo, { state: 'all' }, entityId)
+          .then((prs) => ({ repo, prs }))
       )
     ),
-    executeTool('LINEAR_RUN_QUERY_OR_MUTATION', {
-      query: `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id updatedAt state { name } assignee { id name email } } } }`,
-    }, entityId)
-      .then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
+    runLinearQuery(
+      `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id updatedAt state { name } assignee { id name email } } } }`,
+      entityId,
+    ).then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
   ]);
 
   const openPRsWithRepo = prsByRepo.flatMap(({ repo, prs }) =>
-    (prs as { state: string; number: number }[])
+    prs
       .filter((pr) => pr.state === 'open')
       .map((pr) => ({ ...pr, _repo: repo }))
   );
@@ -34,53 +42,29 @@ export async function GET() {
   const openIssues = (linearIssuesRaw as { state?: { name: string } }[])
     .filter((i) => !TERMINAL.test(i.state?.name ?? ''));
 
-  const [reviews, prComments, issueComments, commitsRaw, slackPresenceRaw] = await Promise.all([
+  const [reviews, prComments, issueComments, commitsRaw, slackPresenceMessages] = await Promise.all([
     Promise.all(
       openPRsWithRepo.map((pr) =>
-        executeTool('GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST', {
-          owner: config.github_org,
-          repo: pr._repo,
-          pull_number: pr.number,
-        }, entityId).then((r) => (r as { data?: { reviews?: unknown[] } }).data?.reviews ?? [])
+        listPRReviews(config.github_org, pr._repo, pr.number, entityId)
       )
     ),
     Promise.all(
       openPRsWithRepo.map((pr) =>
-        executeTool('GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST', {
-          owner: config.github_org,
-          repo: pr._repo,
-          pull_number: pr.number,
-        }, entityId).then((r) => (r as { data?: { comments?: unknown[] } }).data?.comments ?? [])
+        listPRComments(config.github_org, pr._repo, pr.number, entityId)
       )
     ),
     Promise.all(
       openPRsWithRepo.map((pr) =>
-        executeTool('GITHUB_LIST_ISSUE_COMMENTS', {
-          owner: config.github_org,
-          repo: pr._repo,
-          issue_number: pr.number,
-        }, entityId).then((r) => (r as { data?: { comments?: unknown[] } }).data?.comments ?? [])
+        listIssueComments(config.github_org, pr._repo, pr.number, entityId)
       )
     ),
     Promise.all(
       config.github_repos.map((repo) =>
-        executeTool('GITHUB_LIST_COMMITS', {
-          owner: config.github_org,
-          repo,
-          since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
-          per_page: 100,
-        }, entityId).then((r) => (r as { data?: { commits?: unknown[] } }).data?.commits ?? [])
+        listCommits(config.github_org, repo, { since: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(), per_page: 100 }, entityId)
       )
     ).then((byRepo) => byRepo.flat()),
-    executeTool('SLACK_SEARCH_MESSAGES', {
-      query: `after:${yesterday}`,
-      count: 50,
-      channel_ids: config.slack_channel_ids,
-    }, entityId),
+    searchSlackMessages({ query: `after:${yesterday}`, count: 50, channelIds: config.slack_channel_ids }, entityId),
   ]);
-
-  const slackPresenceMessages = (slackPresenceRaw as { data?: { messages?: { matches?: unknown[] } } })
-    ?.data?.messages?.matches ?? [];
 
   const activity = buildTeamActivity(
     openPRsWithRepo as never[],
