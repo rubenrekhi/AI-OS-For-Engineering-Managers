@@ -156,13 +156,14 @@ export function SevvyPreview() {
         }, 30);
         timers.push(typeTimer as unknown as NodeJS.Timeout);
       } else if (current.type === "thinking") {
+        const tools = current.tools;
         toolStep = 0;
         setToolIndex(0);
         setVisibleSteps(step + 1);
         scrollToBottom();
 
         function advanceTool() {
-          if (toolStep < current.tools.length - 1) {
+          if (toolStep < tools.length - 1) {
             toolStep++;
             setToolIndex(toolStep);
             scrollToBottom();
