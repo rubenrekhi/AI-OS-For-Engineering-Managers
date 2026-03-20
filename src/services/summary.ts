@@ -1,11 +1,11 @@
-import type { Engineer, TeamConfig } from "@/types/database";
+import type { BlockedItem, Engineer, TeamActivity, TeamConfig } from "@/types/database";
 import type { SlackMessage } from "@/utils/tools";
 import {
   resolveEngineerByGithub,
   resolveEngineerByLinear,
   resolveEngineerBySlack,
 } from "./engineers";
-import { getWeekBounds } from "@/utils/dates";
+import { getWeekBounds, countWeekdays } from "@/utils/dates";
 
 // ─── Private helpers ─────────────────────────────────────────────────────────
 
@@ -36,10 +36,28 @@ function msToHumanDuration(ms: number): string {
 // ─── Exports ──────────────────────────────────────────────────────────────────
 
 export function buildSummarySystemPrompt(config: TeamConfig): string {
-  return `You are an engineering intelligence assistant generating a weekly summary for the ${config.linear_team_name ?? "engineering"} team at ${config.github_org}.
-Your output must be structured, factual, and grounded in the data provided.
-Focus on what actually happened, what is blocked, what risks exist, and what should be prioritised next week.
-Do not invent data. If information is missing, note the gap rather than guessing.`;
+  return `You are an engineering intelligence assistant generating a weekly report for the ${config.linear_team_name ?? "engineering"} team at ${config.github_org}. Your audience is an engineering manager who needs to quickly understand what happened this week, what needs attention, and what to prioritise next week.
+
+## Output guidelines
+
+- Be factual and grounded in the data provided. Do not invent data. If information is missing, note the gap rather than guessing.
+- Keep titles and descriptions concise — the EM will scan this, not read every word.
+- Always include sourceUrls so the EM can click through to the original item.
+
+## Section-specific instructions
+
+**whatShipped**: Include ALL merged PRs and ALL completed tickets from this week — do not omit any. Use the ticket identifier or PR number in the title (e.g., "SEV-42: Add user onboarding flow").
+
+**whatsBlocked**: Include Linear issues in a blocked state. For stale PRs, use the review status to decide: if reviewers were requested and haven't responded, treat it as blocked (the author is waiting). If no reviewers were requested or the author needs to address feedback, do not include it here — that belongs in keyRisks instead. For each item, explain *why* it is blocked based on the available comments and review status.
+
+**keyRisks**: Identify risks by looking across all the data. Do not duplicate items already listed in whatsBlocked.
+- Sprint pace falling behind projected completion
+- Engineers with high open ticket/PR counts and no recent activity
+- PRs where the author needs to address reviewer feedback or hasn't requested reviews
+- Patterns in Slack signals (multiple people mentioning delays or blockers)
+- Severity guide: "high" = will likely miss a deadline or block others if not addressed this week, "medium" = could become a problem if ignored, "low" = worth monitoring
+
+**nextPriorities**: Derive these directly from the blockers and risks above. If something is blocked, unblocking it should be a priority. If a risk is high severity, mitigating it should be a priority. Do not generate generic priorities like "continue sprint work".`;
 }
 
 export function getReportingPeriod(): { start: Date; end: Date; label: string } {
@@ -64,6 +82,8 @@ export function formatGatheredData(data: {
   reviewRequests: any[][];
   blockedIssues: any[];
   blockedComments: any[][];
+  blockedItemsFromDB: BlockedItem[];
+  teamActivity: TeamActivity[];
   engineers: Engineer[];
   config: TeamConfig;
   period: { start: Date; end: Date; label: string };
@@ -71,7 +91,7 @@ export function formatGatheredData(data: {
   const {
     prsByRepo, linearStates, linearIssues, linearCycles,
     slackMessages, openPRs, reviews, reviewRequests,
-    blockedIssues, blockedComments, engineers, config, period,
+    blockedIssues, blockedComments, blockedItemsFromDB, teamActivity, engineers, config, period,
   } = data;
 
   const now = new Date();
@@ -105,8 +125,8 @@ export function formatGatheredData(data: {
   if (activeCycle) {
     const sprintStart = new Date(activeCycle.startsAt);
     const sprintEnd = new Date(activeCycle.endsAt);
-    daysRemaining = Math.max(0, Math.ceil((sprintEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-    daysElapsed = Math.max(1, Math.floor((now.getTime() - sprintStart.getTime()) / (1000 * 60 * 60 * 24)));
+    daysRemaining = countWeekdays(now, sprintEnd);
+    daysElapsed = Math.max(1, countWeekdays(sprintStart, now));
     const name = activeCycle.name ?? `Sprint ${activeCycle.number}`;
     sprintSuffix = ` (${name} — ${daysRemaining} day${daysRemaining !== 1 ? "s" : ""} remaining)`;
   }
@@ -147,14 +167,14 @@ export function formatGatheredData(data: {
 
   const completedThisWeek = linearIssues.filter((issue) => {
     if (!isCompletedState(issue.state?.name ?? "")) return false;
-    if (!issue.updatedAt) return false;
-    const t = new Date(issue.updatedAt).getTime();
+    if (!issue.completedAt) return false;
+    const t = new Date(issue.completedAt).getTime();
     return t >= period.start.getTime() && t <= period.end.getTime();
   });
   const completedLastWeek = linearIssues.filter((issue) => {
     if (!isCompletedState(issue.state?.name ?? "")) return false;
-    if (!issue.updatedAt) return false;
-    const t = new Date(issue.updatedAt).getTime();
+    if (!issue.completedAt) return false;
+    const t = new Date(issue.completedAt).getTime();
     return t >= lastWeek.start.getTime() && t <= lastWeek.end.getTime();
   });
 
@@ -163,7 +183,7 @@ export function formatGatheredData(data: {
     for (const issue of completedThisWeek) {
       const eng = resolveEngineerByLinear(issue.assignee?.id ?? "", engineers);
       const owner = eng?.display_name ?? issue.assignee?.name ?? "Unassigned";
-      const date = issue.updatedAt ? fmtDate(new Date(issue.updatedAt)) : "?";
+      const date = issue.completedAt ? fmtDate(new Date(issue.completedAt)) : "?";
       lines.push(`- ${issue.identifier ?? ""} "${issue.title}" by ${owner} — completed ${date} (${issue.url ?? ""})`);
     }
   } else {
@@ -232,39 +252,58 @@ export function formatGatheredData(data: {
 
   // ─── Section 4: Blocked Items ─────────────────────────────────────────────
   lines.push("## Blocked Items");
-  if (blockedIssues.length === 0) {
-    lines.push("No blocked tickets.");
+  if (blockedItemsFromDB.length === 0) {
+    lines.push("No blocked items detected.");
   } else {
+    // Build a lookup from Linear issue id → index in blockedIssues for comment access
+    const blockedIssueIndex = new Map<string, number>();
     for (let i = 0; i < blockedIssues.length; i++) {
-      const issue = blockedIssues[i];
-      const eng = resolveEngineerByLinear(issue.assignee?.id ?? "", engineers);
-      const owner = eng?.display_name ?? issue.assignee?.name ?? "Unassigned";
-      lines.push(`${issue.identifier ?? ""} "${issue.title}" — Blocked, assigned to ${owner}`);
+      blockedIssueIndex.set(blockedIssues[i].id, i);
+    }
 
-      const comments: any[] = blockedComments[i] ?? [];
-      if (comments.length > 0) {
-        const latest = comments.reduce((best: any, c: any) => {
-          if (!best) return c;
-          return new Date(c.createdAt ?? 0) > new Date(best.createdAt ?? 0) ? c : best;
-        }, null);
-        if (latest) {
-          const commenter =
-            resolveEngineerByLinear(latest.user?.id ?? latest.userId ?? "", engineers)
-              ?.display_name ??
-            latest.user?.name ??
-            latest.user?.displayName ??
-            "Unknown";
-          const commentDate = latest.createdAt ? fmtDate(new Date(latest.createdAt)) : "?";
-          const body = (latest.body ?? "").replace(/\n/g, " ").slice(0, 200);
-          lines.push(`  Last comment (${commentDate}, ${commenter}): "${body}"`);
+    for (const item of blockedItemsFromDB) {
+      const title = item.ai_title ?? item.title;
+      const owner = item.owner_name ?? "Unassigned";
+      const source = item.source === "github" ? "GitHub PR" : item.source === "linear" ? "Linear" : "Slack";
+      const reason = item.blocked_reason === "stale_review" ? "stale — no review activity"
+        : item.blocked_reason === "low_activity" ? "low activity"
+        : item.blocked_reason === "blocked_status" ? "marked blocked"
+        : "detected as blocked";
+
+      lines.push(`${item.identifier ?? ""} "${title}" — ${source}, ${reason}, assigned to ${owner} (${item.source_url})`);
+
+      // If this is a Linear issue with "blocked" state, include latest comment
+      if (item.source === "linear") {
+        const idx = blockedIssueIndex.get(item.source_id);
+        if (idx !== undefined) {
+          const comments: any[] = blockedComments[idx] ?? [];
+          if (comments.length > 0) {
+            const latest = comments.reduce((best: any, c: any) => {
+              if (!best) return c;
+              return new Date(c.createdAt ?? 0) > new Date(best.createdAt ?? 0) ? c : best;
+            }, null);
+            if (latest) {
+              const commenter =
+                resolveEngineerByLinear(latest.user?.id ?? latest.userId ?? "", engineers)
+                  ?.display_name ??
+                latest.user?.name ??
+                latest.user?.displayName ??
+                "Unknown";
+              const commentDate = latest.createdAt ? fmtDate(new Date(latest.createdAt)) : "?";
+              const body = (latest.body ?? "").replace(/\n/g, " ").slice(0, 200);
+              lines.push(`  Last comment (${commentDate}, ${commenter}): "${body}"`);
+            }
+          }
         }
       }
 
-      if (issue.updatedAt) {
-        const blockedForDays = msToDays(now.getTime() - new Date(issue.updatedAt).getTime());
-        if (blockedForDays > 0) {
-          lines.push(`  Blocked for: ${blockedForDays} day${blockedForDays !== 1 ? "s" : ""}`);
-        }
+      if (item.description) {
+        lines.push(`  Context: ${item.description.replace(/\n/g, " ").slice(0, 200)}`);
+      }
+
+      const blockedForDays = msToDays(now.getTime() - new Date(item.first_detected_at).getTime());
+      if (blockedForDays > 0) {
+        lines.push(`  Blocked for: ${blockedForDays} day${blockedForDays !== 1 ? "s" : ""}`);
       }
     }
   }
@@ -338,9 +377,12 @@ export function formatGatheredData(data: {
     engineer: Engineer;
     openPRCount: number;
     openTicketCount: number;
-    lastActivityAt: number | null; // epoch ms
     pendingReviewPRs: Array<{ number: number; openDays: number }>;
   }
+
+  const activityByEngineer = new Map(
+    teamActivity.map((row) => [row.engineer_id, row]),
+  );
 
   const workload = new Map<string, WorkloadEntry>();
   for (const eng of engineers.filter((e) => e.is_active)) {
@@ -348,7 +390,6 @@ export function formatGatheredData(data: {
       engineer: eng,
       openPRCount: 0,
       openTicketCount: 0,
-      lastActivityAt: null,
       pendingReviewPRs: [],
     });
   }
@@ -359,8 +400,6 @@ export function formatGatheredData(data: {
     const w = workload.get(eng.id);
     if (!w) continue;
     w.openPRCount++;
-    const t = pr.updated_at ? new Date(pr.updated_at).getTime() : null;
-    if (t && (!w.lastActivityAt || t > w.lastActivityAt)) w.lastActivityAt = t;
   }
 
   const openLinearIssues = linearIssues.filter(
@@ -372,8 +411,6 @@ export function formatGatheredData(data: {
     const w = workload.get(eng.id);
     if (!w) continue;
     w.openTicketCount++;
-    const t = issue.updatedAt ? new Date(issue.updatedAt).getTime() : null;
-    if (t && (!w.lastActivityAt || t > w.lastActivityAt)) w.lastActivityAt = t;
   }
 
   // Pending review requests per reviewer
@@ -398,9 +435,10 @@ export function formatGatheredData(data: {
   if (workload.size === 0) {
     lines.push("No engineer data available.");
   } else {
-    for (const [, w] of workload) {
-      const lastActiveStr = w.lastActivityAt
-        ? `last active ${msToHumanDuration(now.getTime() - w.lastActivityAt)} ago`
+    for (const [engId, w] of workload) {
+      const activity = activityByEngineer.get(engId);
+      const lastActiveStr = activity?.last_activity_at
+        ? `last active ${msToHumanDuration(now.getTime() - new Date(activity.last_activity_at).getTime())} ago`
         : "no recent activity";
       lines.push(
         `${w.engineer.display_name}: ${w.openPRCount} open PR${w.openPRCount !== 1 ? "s" : ""}, ` +
@@ -425,7 +463,7 @@ export function formatGatheredData(data: {
   if (slackMatches.length === 0) {
     lines.push("No relevant Slack messages found.");
   } else {
-    for (const msg of slackMatches.slice(0, 10)) {
+    for (const msg of slackMatches) {
       const channelName = msg.channel?.name ?? msg.channel ?? "unknown-channel";
       const ts = msg.ts ? fmtDate(new Date(parseFloat(msg.ts) * 1000)) : "?";
       const text = (msg.text ?? "").replace(/\n/g, " ").slice(0, 200);

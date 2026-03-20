@@ -54,7 +54,7 @@ Each doc owns a specific slice of the codebase. When invoked, read the source fi
 **Source files to read:**
 - `src/inngest/dashboard-sync.ts` — Step 1: `GITHUB_LIST_PULL_REQUESTS` and `GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST` calls; open PR filter
 - `src/services/blockers.ts` — `detectStalePRs()`: staleness formula, `staleThresholdHours` source, `lastActivityAt` computation
-- `src/repositories/blockers.ts` — `replaceBlockedItems()`: DELETE + INSERT strategy
+- `src/repositories/blockers.ts` — `syncBlockedItems()`: DELETE + INSERT strategy
 - `src/lib/composio.ts` — `DirectToolParams`: `GITHUB_LIST_PULL_REQUESTS`, `GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST` param shapes
 - `src/types/database.ts` — `BlockedItem` interface: exact field names
 
@@ -73,7 +73,7 @@ Each doc owns a specific slice of the codebase. When invoked, read the source fi
 - `src/inngest/dashboard-sync.ts` — full Step 2 (`detect-and-validate-blockers`): all three detectors, full AI pipeline calls
 - `src/services/blockers.ts` — `detectStalePRs()`, `detectBlockedTickets()`, `detectBlockedFromSlack()`
 - `src/services/blockerValidation.ts` — `validateBlockersWithAI()`, `deduplicateBlockers()`, `semanticDeduplicateBlockers()`, `summarizeBlockers()`
-- `src/repositories/blockers.ts` — `replaceBlockedItems()`, `getBlockedItems()`
+- `src/repositories/blockers.ts` — `syncBlockedItems()`, `getBlockedItems()`
 - `src/lib/composio.ts` — `DirectToolParams['SLACK_SEARCH_MESSAGES']`: params and caveats
 - `src/types/database.ts` — `BlockedItem` interface
 - `src/inngest/dashboard-sync.ts` — the `TERMINAL_STATE_NAMES` constant

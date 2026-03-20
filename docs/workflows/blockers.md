@@ -111,9 +111,9 @@ Claude receives: `identifier`, `title`, `blocked_reason`, staleness in days, `sl
 
 **Table:** `blocked_items`
 
-**Write strategy:** full replace. On every sync, all existing rows are deleted (`DELETE WHERE id IS NOT NULL`) then the new set is bulk-inserted. There is no upsert or incremental merge — the table always reflects the latest sync snapshot.
+**Write strategy:** delete-and-reinsert with `first_detected_at` preservation. On every sync, existing `first_detected_at` values are read into a lookup map keyed by `source:source_id`, then all rows are deleted and the new set is bulk-inserted. For blockers that existed in the previous sync, the original `first_detected_at` is carried over; for newly detected blockers, `first_detected_at` is set to `now()`.
 
-**Function:** `replaceBlockedItems` in `src/repositories/blockers.ts`
+**Function:** `syncBlockedItems` in `src/repositories/blockers.ts`
 
 **Fields written per row:**
 
@@ -131,6 +131,7 @@ Claude receives: `identifier`, `title`, `blocked_reason`, staleness in days, `sl
 | `slack_context` | `string \| null` | Merged Slack message text(s) from deduplication steps |
 | `ai_title` | `string \| null` | Claude-generated short title |
 | `description` | `string \| null` | Claude-generated one-sentence explanation |
+| `first_detected_at` | `string` | Preserved from prior sync if the blocker existed; otherwise `now()`. Used by the weekly report for accurate "blocked for X days" duration |
 | `synced_at` | `string` | `new Date().toISOString()` at insert time |
 
 `DashboardMetrics.blocked_count` is also updated each sync with `blockers.length`.
@@ -155,9 +156,10 @@ stale_hours = floor((now - last_activity_at) / 3_600_000)   // null if last_acti
 
 There is no incremental resolution tracking. On each sync:
 
-1. All current `blocked_items` rows are deleted.
-2. Only items that still meet blocker criteria (post-validation and deduplication) are re-inserted.
+1. Existing `first_detected_at` values are read into a `Map<"source:source_id", timestamp>`.
+2. All current `blocked_items` rows are deleted.
+3. Only items that still meet blocker criteria (post-validation and deduplication) are re-inserted, with `first_detected_at` preserved from the map for returning blockers or set to `now()` for new ones.
 
-An item is implicitly resolved when it no longer appears in the new set — i.e. the PR was reviewed/merged/closed, the Linear issue moved to a terminal state or lost its blocked label/relation/description match, or the Slack message aged out of the 48-hour search window.
+An item is implicitly resolved when it no longer appears in the new set — i.e. the PR was reviewed/merged/closed, the Linear issue moved to a terminal state or lost its blocked label/relation/description match, or the Slack message aged out of the 48-hour search window. When a resolved blocker reappears in a future sync, it receives a fresh `first_detected_at`.
 
 The semantic deduplication step (`semanticDeduplicateBlockers`) also explicitly drops Slack entries that Claude identifies as referencing a recently resolved Linear issue (terminal state: done, completed, cancelled, duplicate).

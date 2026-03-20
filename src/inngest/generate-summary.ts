@@ -10,7 +10,10 @@ import {
 import { claude, MODEL_ID } from "@/lib/ai";
 import { getTeamConfig, getEngineers } from "@/repositories/team";
 import { updateWeeklyReport } from "@/repositories/reports";
+import { getBlockedItems } from "@/repositories/blockers";
+import { getTeamActivity } from "@/repositories/activity";
 import { buildSummarySystemPrompt, getReportingPeriod, formatGatheredData } from "@/services/summary";
+import { getWeekBounds } from "@/utils/dates";
 import { WeeklyReportSchema } from "@/types/schemas";
 import { generateText, Output } from "ai";
 
@@ -35,27 +38,26 @@ export const generateSummary = inngest.createFunction(
       const engineers = await getEngineers();
       const entityId = config.composio_connection_id!;
 
-      // 48h lookback — server runs UTC, so 24h window misses EST "yesterday"
-      const yesterday = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().split("T")[0];
+      const weekStart = getWeekBounds(new Date()).start.toISOString().split("T")[0];
 
       // Batch 1: all independent — GitHub PRs, Linear states/issues/cycles, Slack
       const [prsByRepo, linearStates, linearIssues, linearCycles, slackMessages] = await Promise.all([
         Promise.all(
           config.github_repos.map((repo) =>
-            listPullRequests(config.github_org, repo, { state: "all" }, entityId)
+            listPullRequests(config.github_org, repo, { state: "all", per_page: 100, sort: "updated" }, entityId)
           )
         ),
         listLinearStates(config.linear_team_id, entityId),
         runLinearQuery(
-          `{ issues(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt state { id name } assignee { id name } cycle { id } } } }`,
+          `{ issues(first: 250, filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id identifier title url updatedAt completedAt state { id name } assignee { id name } cycle { id } } } }`,
           entityId,
         ).then((r) => (r as { data?: { data?: { issues?: { nodes?: unknown[] } } } }).data?.data?.issues?.nodes ?? []),
         // Pass raw result — formatGatheredData handles unwrapping via linearCycles?.data?.data?.cycles?.nodes
         runLinearQuery(
-          `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { name number startsAt endsAt } } }`,
+          `{ cycles(filter: { team: { id: { eq: "${config.linear_team_id}" } } }) { nodes { id name number startsAt endsAt } } }`,
           entityId,
         ),
-        searchSlackMessages({ query: `blocked OR delayed OR risk after:${yesterday}`, count: 20, channelIds: config.slack_channel_ids }, entityId),
+        searchSlackMessages({ query: `blocked OR delayed OR risk after:${weekStart}`, count: 50, channelIds: config.slack_channel_ids }, entityId),
       ]);
 
       // Compute open PRs with _repo attached for batch 2 review fetches
@@ -88,6 +90,10 @@ export const generateSummary = inngest.createFunction(
         )
       );
 
+      // Fetch blocked items from DB — contains first_detected_at for accurate "blocked for X days"
+      const blockedItemsFromDB = await getBlockedItems();
+      const teamActivity = await getTeamActivity();
+
       return {
         config,
         engineers,
@@ -101,6 +107,8 @@ export const generateSummary = inngest.createFunction(
         reviewRequests,
         blockedIssues,
         blockedComments,
+        blockedItemsFromDB,
+        teamActivity,
       };
     });
 

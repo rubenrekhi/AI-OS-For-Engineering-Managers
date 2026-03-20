@@ -3,7 +3,7 @@ import { resolveEngineerByGithub, resolveEngineerByLinear, resolveEngineerBySlac
 import type { BlockedRowWithMeta } from "./blockerValidation";
 import type { SlackMessage } from "@/utils/tools";
 
-type BlockedRow = Omit<BlockedItem, "id" | "synced_at">;
+type BlockedRow = Omit<BlockedItem, "id" | "synced_at" | "first_detected_at">;
 
 interface RawPR {
   number: number;
